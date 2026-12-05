@@ -14,13 +14,21 @@ import {
   ProjectContainerBackend,
   signalFreeContainer,
 } from "./sandbox/backend";
-import type { Workspace } from "@cloudflare/computer";
+import { waitFor } from "./sandbox/deadline";
+import type { SyncProgress, Workspace } from "@cloudflare/computer";
 import { WORKSPACE_ROOT } from "@liaoran/shared/files/workspace-display";
 import { UserComputer } from "./user-computer";
-import { getUserSandbox } from "./sandbox/provision";
+import {
+  getUserSandbox,
+  SANDBOX_SYNC_CLOSED_MESSAGE,
+} from "./sandbox/provision";
 import { SANDBOX_INSTANCE } from "../lib/billing/sandbox-pricing";
 import { WorkspaceStorage, pullWorkspace } from "./sandbox/workspace";
-import { SANDBOX_LOCAL_DIR, SANDBOX_LOCAL_PATHS } from "./sandbox/staging";
+import {
+  SANDBOX_LOCAL_DIR,
+  SANDBOX_LOCAL_PATHS,
+  SANDBOX_STORE_PATH,
+} from "./sandbox/staging";
 import { assertCanUseBillingFeature } from "../lib/billing/plan-features";
 import { resolvePlanQuota } from "../lib/billing/entitlements";
 import { BillingLimitError } from "../lib/billing/errors";
@@ -32,7 +40,7 @@ import {
   quotaFailureMessage,
 } from "../lib/billing/workspace-quota";
 import { broadcastToUser } from "../lib/broadcast";
-import { log } from "../lib/log";
+import { errorMessage, log } from "../lib/log";
 import { assertTenantAvailable } from "../lib/account-state";
 import { normalizeWorkspacePath } from "../lib/workspace-upload-path";
 import { assertAbsolutePath } from "./workspace-paths";
@@ -131,22 +139,34 @@ export class UserWorkspace extends Agent<Env> {
   private _workspace: WorkspaceFiles | null = null;
   private workspaceMutationQueue: Promise<void> = Promise.resolve();
   private sandboxBackends = new Map<string, ProjectContainerBackend>();
+  private sandboxSessions = new Map<string, AbortController>();
   private sandboxSync: Promise<unknown> = Promise.resolve();
+  private sandboxProgress = new Set<() => unknown>();
   private _workspaceStorage: WorkspaceStorage | null = null;
 
   private get workspaceStorage() {
     return (this._workspaceStorage ??= new WorkspaceStorage(this.ctx.storage));
   }
 
-  private sandboxBackend(key: string) {
+  private sandboxSession(key: string) {
     if (!/^wb-[0-9a-f]{56}$/.test(key)) throw new Error("Invalid sandbox key");
+    let session = this.sandboxSessions.get(key);
+    if (!session) {
+      session = new AbortController();
+      this.sandboxSessions.set(key, session);
+    }
+    return session;
+  }
+
+  private sandboxBackend(key: string) {
     let backend = this.sandboxBackends.get(key);
     if (!backend) {
+      const signal = this.sandboxSession(key).signal;
       backend = new ProjectContainerBackend({
         id: key,
         name: "sandbox",
         instance: SANDBOX_INSTANCE,
-        container: () => signalFreeContainer(getUserSandbox(this.env, key)),
+        container: () => signalFreeContainer(getUserSandbox(this.env, key), signal),
         workspace: {
           binding: "UserWorkspace",
           id: this.ctx.id.toString(),
@@ -155,11 +175,18 @@ export class UserWorkspace extends Agent<Env> {
         egressHost: `${key}.computer.internal`,
         egress: { mode: "direct" },
         ignore: SANDBOX_LOCAL_PATHS,
-        containerEnv: { MOUNT_IGNORE_PATH: SANDBOX_LOCAL_DIR },
-      });
+        containerEnv: {
+          MOUNT_IGNORE_PATH: SANDBOX_LOCAL_DIR,
+          COMPUTERD_DB: SANDBOX_STORE_PATH,
+        },
+      }, signal);
       this.sandboxBackends.set(key, backend);
       this._computer = null;
       this._workspace = null;
+      this.computer.db.run(
+        "DELETE FROM _vfs_sync_operations WHERE backend = ? AND direction = 'pull' AND mode = 'pack'",
+        key,
+      );
     }
     return backend;
   }
@@ -181,26 +208,66 @@ export class UserWorkspace extends Agent<Env> {
     return super.fetch(request);
   }
 
-  syncSandbox(key: string) {
+  syncSandbox(key: string, deadline?: number, onProgress?: () => unknown) {
+    const signal = this.sandboxSession(key).signal;
+    const assertCanSync = () => {
+      signal.throwIfAborted();
+      if (deadline !== undefined && Date.now() >= deadline)
+        throw new Error("Sandbox workspace sync timed out");
+    };
+    if (onProgress) this.sandboxProgress.add(onProgress);
+    const startedAt = Date.now();
+    const report = (block: SyncProgress) => {
+      if (!block.entries && !block.complete) return;
+      if (block.entries)
+        log.info("UserWorkspace", "sandbox sync block", {
+          direction: block.direction,
+          entries: block.entries,
+          bytes: block.bytes,
+          skipped: block.skipped,
+          complete: block.complete,
+          cursor: block.cursor.rev,
+          target: block.targetCursor.rev,
+          elapsedMs: Date.now() - startedAt,
+        });
+      for (const listener of this.sandboxProgress)
+        void Promise.resolve().then(listener).catch((error) => {
+          this.sandboxProgress.delete(listener);
+          log.warn("UserWorkspace", "sandbox progress report failed", {
+            error: errorMessage(error),
+          });
+        });
+    };
     const run = this.sandboxSync.then(async () => {
-      const { entitlement } = await assertCanUseBillingFeature({
-        env: this.env,
-        postgres: this.env.HYPERDRIVE,
-        userId: this.name,
-        feature: "sandbox",
-      });
-      const backend = await this.runWorkspaceMutation(async () => {
-        await this.workspace.mkdir(WORKSPACE_ROOT, { recursive: true });
-        return this.sandboxBackend(key);
-      });
+      assertCanSync();
+      const [{ entitlement }, backend] = await waitFor(
+        Promise.all([
+          assertCanUseBillingFeature({
+            env: this.env,
+            postgres: this.env.HYPERDRIVE,
+            userId: this.name,
+            feature: "sandbox",
+          }),
+          this.runWorkspaceMutation(async () => {
+            assertCanSync();
+            await this.workspace.mkdir(WORKSPACE_ROOT, { recursive: true });
+            assertCanSync();
+            return this.sandboxBackend(key);
+          }),
+        ]),
+        signal,
+      );
       const computer = this.computer;
       const rev = () =>
         computer.db.scalar<number>("SELECT v FROM vfs_meta WHERE k='rev'");
       backend.hold();
       try {
-        for await (const _block of computer.push(key)) {
+        for await (const block of computer.push(key)) {
+          assertCanSync();
+          report(block);
         }
         await this.runWorkspaceMutation(async () => {
+          assertCanSync();
           const before = rev();
           try {
             await pullWorkspace(
@@ -208,6 +275,7 @@ export class UserWorkspace extends Agent<Env> {
               this.workspaceStorage,
               key,
               resolvePlanQuota(this.env, entitlement),
+              report,
             );
           } finally {
             if (before !== rev()) {
@@ -226,14 +294,27 @@ export class UserWorkspace extends Agent<Env> {
         backend.release();
       }
     });
-    this.sandboxSync = run.catch(() => {});
+    this.sandboxSync = run
+      .catch(() => {})
+      .finally(() => onProgress && this.sandboxProgress.delete(onProgress));
     return run;
   }
 
-  closeSandbox(key: string) {
-    const run = this.sandboxSync.then(() =>
-      this.sandboxBackends.get(key)?.close(),
-    );
+  async closeSandbox(key: string, cancelPending = false) {
+    const session = this.sandboxSessions.get(key);
+    if (cancelPending) {
+      const backend = this.sandboxBackends.get(key);
+      session?.abort(new Error(SANDBOX_SYNC_CLOSED_MESSAGE));
+      this.sandboxSessions.delete(key);
+      this.sandboxBackends.delete(key);
+      this._computer = null;
+      this._workspace = null;
+      await backend?.close();
+      return;
+    }
+    const run = this.sandboxSync.then(async () => {
+      if (!session?.signal.aborted) await this.sandboxBackends.get(key)?.close();
+    });
     this.sandboxSync = run.catch(() => {});
     return run;
   }
@@ -624,6 +705,7 @@ export class UserWorkspace extends Agent<Env> {
         );
         await this._computer?.close();
         this.sandboxBackends.clear();
+        this.sandboxSessions.clear();
         await this.ctx.storage.deleteAll();
         this._workspace = null;
         this._computer = null;

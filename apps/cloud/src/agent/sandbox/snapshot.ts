@@ -26,14 +26,17 @@ export async function recordSnapshot(
   db: TenantDb,
   sandboxKey: string,
   createBackup: (ttl: number) => Promise<Backup>,
+  signal?: AbortSignal,
 ): Promise<void> {
+  if (signal?.aborted) return;
   const row = await getSandboxRow(db, sandboxKey).catch(() => null);
-  if (!row) return;
+  if (!row || signal?.aborted) return;
   try {
     const backup = await createBackup(SANDBOX_BACKUP_TTL_S);
-    await setSandboxBackup(db, sandboxKey, JSON.stringify(backup));
-    await deleteBackupObjects(env, row.backupJson);
+    const next = JSON.stringify(backup);
+    const saved = !signal?.aborted && await setSandboxBackup(db, sandboxKey, next, row.backupJson);
+    await deleteBackupObjects(env, saved ? row.backupJson : next);
   } catch (error) {
-    log.error("sandbox", "snapshot failed", error, { sandboxKey });
+    if (!signal?.aborted) log.error("sandbox", "snapshot failed", error, { sandboxKey });
   }
 }

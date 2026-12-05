@@ -8,6 +8,25 @@ import {
   getSandboxRow,
 } from "./registry";
 
+export const SANDBOX_CONTAINER_SNAPSHOT = true;
+
+export const SANDBOX_STOPPING_MESSAGE = "Sandbox is stopping";
+export const SANDBOX_NOT_READY_MESSAGE = "Sandbox workspace is not ready";
+
+export const SANDBOX_SYNC_CLOSED_MESSAGE = "Sandbox workspace connection was closed";
+
+export function isSandboxSyncClosed(error: unknown): boolean {
+  return error instanceof Error && error.message === SANDBOX_SYNC_CLOSED_MESSAGE;
+}
+
+export function isSandboxNotReady(error: unknown): boolean {
+  return error instanceof Error && error.message === SANDBOX_NOT_READY_MESSAGE;
+}
+
+export function isSandboxStopping(error: unknown): boolean {
+  return error instanceof Error && error.message === SANDBOX_STOPPING_MESSAGE;
+}
+
 export async function sandboxKeyForUser(userId: string): Promise<string> {
   const digest = await crypto.subtle.digest(
     "SHA-256",
@@ -56,13 +75,9 @@ export async function purgeSandbox(
   sandboxKey: string,
 ): Promise<void> {
   const row = await getSandboxRow(db, sandboxKey).catch(() => null);
+  await getUserSandbox(env, sandboxKey).purge();
   await Promise.all([
     deleteBackupObjects(env, row?.backupJson ?? null),
-    getUserSandbox(env, sandboxKey)
-      .purge()
-      .catch((error) =>
-        log.error("sandbox", "purge failed", error, { sandboxKey }),
-      ),
+    deleteSandboxRow(db, sandboxKey).catch(() => {}),
   ]);
-  await deleteSandboxRow(db, sandboxKey).catch(() => {});
 }

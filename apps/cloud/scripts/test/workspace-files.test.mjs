@@ -283,6 +283,7 @@ function ownerFixture(t) {
     name: { value: "test-user" },
     workspaceMutationQueue: { value: Promise.resolve(), writable: true },
     sandboxBackends: { value: new Map() },
+    sandboxSessions: { value: new Map() },
     sandboxSync: { value: Promise.resolve(), writable: true },
   });
   owner.assertWriteAllowed = async () => ({
@@ -307,6 +308,33 @@ function deferred() {
   });
   return { promise, resolve };
 }
+
+test("forced sandbox disconnect bypasses a pending sync without closing a replacement connection", async (t) => {
+  const { owner, files } = ownerFixture(t);
+  await files.writeFile("/workspace/report.md", "saved workspace file");
+  const key = `wb-${"a".repeat(56)}`;
+  const otherKey = `wb-${"b".repeat(56)}`;
+  const oldSession = owner.sandboxSession(key);
+  const otherSession = owner.sandboxSession(otherKey);
+  const oldClose = t.mock.fn(async () => {});
+  const newClose = t.mock.fn(async () => {});
+  owner.sandboxBackends.set(key, { close: oldClose });
+  const blockingSync = deferred();
+  owner.sandboxSync = blockingSync.promise;
+  const pendingClose = owner.closeSandbox(key);
+
+  await owner.closeSandbox(key, true);
+  assert.equal(oldSession.signal.aborted, true);
+  assert.equal(otherSession.signal.aborted, false);
+  assert.equal(oldClose.mock.callCount(), 1);
+  assert.equal(owner.sandboxSession(key).signal.aborted, false);
+  owner.sandboxBackends.set(key, { close: newClose });
+
+  blockingSync.resolve();
+  await pendingClose;
+  assert.equal(newClose.mock.callCount(), 0);
+  assert.equal(await files.readFile("/workspace/report.md", "utf8"), "saved workspace file");
+});
 
 test("the owner exposes native RPC and enforces its quota boundary", async (t) => {
   const f = ownerFixture(t);
@@ -500,10 +528,10 @@ test("native copy rejects a destination inside its source through a directory sy
 const { WorkspaceStorage, pullWorkspace } =
   await import("../../src/agent/sandbox/workspace.ts");
 
-async function synchronizeWorkspace(native, storage, backend, quota) {
+async function synchronizeWorkspace(native, storage, backend, quota, onBlock) {
   for await (const _block of native.push(backend)) {
   }
-  return pullWorkspace(native, storage, backend, quota);
+  return pullWorkspace(native, storage, backend, quota, onBlock);
 }
 
 function synchronizedFixture(t, backend) {
@@ -513,7 +541,7 @@ function synchronizedFixture(t, backend) {
   return {
     native,
     files: new WorkspaceFiles(native, local.storage),
-    sync: (quota) => synchronizeWorkspace(native, storage, backend.id, quota),
+    sync: (quota, onBlock) => synchronizeWorkspace(native, storage, backend.id, quota, onBlock),
   };
 }
 
@@ -606,7 +634,9 @@ test("container synchronization shares files with other agents and publishes the
   const owner = synchronizedFixture(t, remote.backend);
   const sandbox = owner;
   remote.put("/workspace/projects/p/report.md", "container result");
-  assert.ok((await sandbox.sync(sandboxQuota)) > 0);
+  let blocks = 0;
+  assert.ok((await sandbox.sync(sandboxQuota, () => blocks++)) > 0);
+  assert.ok(blocks > 0);
   const agent = await getWorkspace({
     __getWorkspaceStub: async () => owner.native.stub(),
   });

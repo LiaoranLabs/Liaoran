@@ -59,11 +59,17 @@ export async function setSandboxBackup(
   db: TenantDb,
   sandboxKey: string,
   backupJson: string | null,
-): Promise<void> {
-  await db
+  previous: string | null,
+): Promise<boolean> {
+  const expected = previous === null
+    ? isNull(sandboxes.backupJson)
+    : eq(sandboxes.backupJson, previous);
+  const [updated] = await db
     .update(sandboxes)
     .set({ backupJson })
-    .where(eq(sandboxes.sandboxKey, sandboxKey));
+    .where(and(eq(sandboxes.sandboxKey, sandboxKey), expected))
+    .returning({ sandboxKey: sandboxes.sandboxKey });
+  return updated != null;
 }
 
 export async function dropBackup(
@@ -73,10 +79,8 @@ export async function dropBackup(
 ): Promise<void> {
   const row = await getSandboxRow(db, sandboxKey).catch(() => null);
   if (!row?.backupJson) return;
-  await Promise.all([
-    deleteBackupObjects(env, row.backupJson),
-    setSandboxBackup(db, sandboxKey, null),
-  ]);
+  if (await setSandboxBackup(db, sandboxKey, null, row.backupJson))
+    await deleteBackupObjects(env, row.backupJson);
 }
 
 export async function listSandboxes(db: TenantDb): Promise<SandboxRow[]> {

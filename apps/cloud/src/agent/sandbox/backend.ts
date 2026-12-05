@@ -3,21 +3,16 @@ import {
   type ContainerHostHolder,
 } from "@cloudflare/computer/backends/container";
 import type { BackendHandle } from "@cloudflare/computer";
+import { waitFor } from "./deadline.ts";
 
 function untilAborted<T>(promise: Promise<T>, signal: AbortSignal) {
-  signal.throwIfAborted();
-  return new Promise<T>((resolve, reject) => {
-    const abort = () => {
-      reject(signal.reason);
-      promise.then(
-        (late) => (late as { body?: ReadableStream | null })?.body?.cancel(),
-        () => {},
-      );
-    };
-    signal.addEventListener("abort", abort, { once: true });
-    promise
-      .then(resolve, reject)
-      .finally(() => signal.removeEventListener("abort", abort));
+  return waitFor(promise, signal).catch((error) => {
+    if (signal.aborted) {
+      void promise
+        .then((late) => (late as { body?: ReadableStream | null })?.body?.cancel())
+        .catch(() => {});
+    }
+    throw error;
   });
 }
 
@@ -27,15 +22,19 @@ function withoutSignal(arg: unknown) {
   return rest;
 }
 
-export function withoutRpcSignals<T extends object>(host: T): T {
+export function withoutRpcSignals<T extends object>(host: T, session?: AbortSignal): T {
   const remote = host as Record<string, (...args: unknown[]) => unknown>;
   return new Proxy(host, {
     get: (_, name) =>
       typeof name === "string" && name !== "then"
         ? (...args: unknown[]) => {
-            const signal = args
+            const request = args
               .map((arg) => (arg as { signal?: unknown } | null)?.signal)
               .find((value) => value instanceof AbortSignal);
+            const signal = session && request
+              ? AbortSignal.any([session, request])
+              : session ?? request;
+            signal?.throwIfAborted();
             const result = remote[name](...args.map(withoutSignal));
             return signal &&
               typeof (result as PromiseLike<unknown> | null)?.then ===
@@ -49,16 +48,41 @@ export function withoutRpcSignals<T extends object>(host: T): T {
 
 export function signalFreeContainer(
   holder: ContainerHostHolder,
+  signal: AbortSignal,
 ): ContainerHostHolder {
   return {
-    getWorkspaceContainer: async () =>
-      withoutRpcSignals(await holder.getWorkspaceContainer()),
+    getWorkspaceContainer: async () => {
+      signal.throwIfAborted();
+      const host = await waitFor(Promise.resolve(holder.getWorkspaceContainer()), signal);
+      return withoutRpcSignals(host, signal);
+    },
+  };
+}
+
+function withoutPackPull(connection: BackendHandle): BackendHandle {
+  const hide = <T extends object>(target: T, hidden: string, replace?: (value: unknown) => unknown) =>
+    new Proxy(target, {
+      get: (source, name) => {
+        const value = Reflect.get(source, name);
+        if (name !== hidden) return value;
+        return replace?.(value);
+      },
+    });
+  return {
+    ...connection,
+    rpc: hide(connection.rpc, "sync", (sync) => hide(sync as object, "fetchChangePack")),
   };
 }
 
 export class ProjectContainerBackend extends ContainerBackend {
   private connection: BackendHandle | undefined;
   private idleTimer: ReturnType<typeof setTimeout> | undefined;
+  private readonly signal: AbortSignal;
+
+  constructor(options: ConstructorParameters<typeof ContainerBackend>[0], signal: AbortSignal) {
+    super(options);
+    this.signal = signal;
+  }
 
   hold() {
     clearTimeout(this.idleTimer);
@@ -66,6 +90,7 @@ export class ProjectContainerBackend extends ContainerBackend {
 
   release() {
     this.hold();
+    if (this.signal.aborted) return;
     this.idleTimer = setTimeout(() => {
       void this.close().catch((error) =>
         console.error("Workspace connection cleanup failed", error),
@@ -74,13 +99,21 @@ export class ProjectContainerBackend extends ContainerBackend {
   }
 
   override async connect() {
-    this.connection = await super.connect();
-    return this.connection;
+    this.signal.throwIfAborted();
+    return waitFor(super.connect().then(async (connection) => {
+      if (this.signal.aborted) {
+        await connection.close();
+        this.signal.throwIfAborted();
+      }
+      this.connection = connection;
+      return withoutPackPull(connection);
+    }), this.signal);
   }
 
   async close() {
     this.hold();
-    await this.connection?.close();
+    const connection = this.connection;
     this.connection = undefined;
+    await connection?.close();
   }
 }

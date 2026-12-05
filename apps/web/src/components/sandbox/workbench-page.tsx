@@ -84,7 +84,7 @@ export function WorkbenchPage({
           <Button
             size="sm"
             variant="outline"
-            disabled={sandboxStatus === "none" || busy}
+            disabled={sandboxStatus === "none" || stopping}
             onClick={() =>
               stop.mutate(undefined, { onSuccess: () => navigate(backTo) })
             }

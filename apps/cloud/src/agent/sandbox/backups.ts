@@ -26,9 +26,17 @@ export async function saveBackup(
   bucket: R2Bucket,
   dir: string,
   expiresAt: number,
+  signal?: AbortSignal,
 ): Promise<Backup> {
-  const backup = await backups.backup({ dir });
-  await bucket.put(metaKey(backup.id), JSON.stringify({ expiresAt }));
+  const backup = await backups.backup({ dir, signal });
+  try {
+    signal?.throwIfAborted();
+    await bucket.put(metaKey(backup.id), JSON.stringify({ expiresAt }));
+    signal?.throwIfAborted();
+  } catch (error) {
+    await deleteBackup(bucket, backup.id);
+    throw error;
+  }
   return { ...backup, expiresAt };
 }
 
@@ -36,7 +44,9 @@ export async function restoreBackup(
   backups: DirectoryBackup,
   bucket: R2Bucket,
   backup: Backup,
+  signal?: AbortSignal,
 ): Promise<Backup> {
+  signal?.throwIfAborted();
   if (
     !BACKUP_ID.test(backup.id) ||
     backup.dir !== SANDBOX_LOCAL_DIR ||
@@ -48,7 +58,8 @@ export async function restoreBackup(
   const { expiresAt } = await meta.json<{ expiresAt: number }>();
   if (!Number.isFinite(expiresAt) || Date.now() + 60_000 > expiresAt)
     throw new BackupGoneError(`BACKUP_EXPIRED: ${backup.id}`);
-  await backups.restore(backup).catch((e: unknown) => {
+  signal?.throwIfAborted();
+  await backups.restore(backup, { signal }).catch((e: unknown) => {
     throw (e as Partial<SandboxBackupError>)?.code === "BACKUP_NOT_FOUND"
       ? new BackupGoneError(`BACKUP_NOT_FOUND: ${backup.id}`)
       : e;

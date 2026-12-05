@@ -3,7 +3,9 @@ import { sweepUserSandboxes } from "../agent/sandbox/gc";
 import {
   destroySandbox,
   getUserSandbox,
+  isSandboxStopping,
   purgeSandbox,
+  isSandboxNotReady,
   sandboxKeyForUser,
   sandboxRunState,
 } from "../agent/sandbox/provision";
@@ -33,6 +35,13 @@ type SandboxHandler = (
   sandboxKey: string,
 ) => Promise<Response>;
 
+function sandboxStopping(c: RouteCtx) {
+  return c.json(
+    { error: "the sandbox is stopping", code: "sandbox_stopping" },
+    409,
+  );
+}
+
 function route(handler: SandboxHandler, opts: { revives: boolean }) {
   return (c: RouteCtx) =>
     withAuthedTenantDb(c, async (user, db, space) => {
@@ -48,6 +57,12 @@ function route(handler: SandboxHandler, opts: { revives: boolean }) {
         }
         return await handler(c, user, db, await sandboxKeyForUser(db.userId));
       } catch (error) {
+        if (isSandboxStopping(error)) return sandboxStopping(c);
+        if (isSandboxNotReady(error))
+          return c.json(
+            { error: "the sandbox workspace is not ready", code: "sandbox_not_ready" },
+            503,
+          );
         const billing = asBillingLimitError(error);
         if (!billing) throw error;
         const response = billingLimitErrorToHttpResponse(billing);
@@ -97,10 +112,7 @@ sandboxRouter.post(
   route(
     async (c, user, db, sandboxKey) => {
       if ((await sandboxRunState(c.env, sandboxKey)) === "stopping")
-        return c.json(
-          { error: "the sandbox is stopping", code: "sandbox_stopping" },
-          409,
-        );
+        return sandboxStopping(c);
       await dropBackup(c.env, db, sandboxKey);
       await destroySandbox(c.env, db, sandboxKey);
       await ready(c, user, db);

@@ -3,38 +3,50 @@ import { Loader2 } from "lucide-react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
-import {
-  SANDBOX_API,
-  SANDBOX_STATUS_LABEL_KEYS,
-} from "@liaoran/shared/agent/sandbox-tools";
+import { useQueryClient } from "@tanstack/react-query";
+import { SANDBOX_API } from "@liaoran/shared/agent/sandbox-tools";
+import { sandboxStatusQuery } from "@liaoran/shared/hooks/use-sandbox";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n";
-import { scopedUrl } from "@/api/client";
+import { api, scopedUrl } from "@/api/client";
 
 type ConnectionPhase = "connecting" | "open" | "closed";
+const CONNECT_WINDOW_MS = 120_000;
 
 function connectTerminal(
   terminal: Terminal,
   onPhase: (phase: ConnectionPhase) => void,
+  isStarting: () => Promise<boolean>,
 ) {
   let socket: WebSocket | undefined;
   let retry: ReturnType<typeof setTimeout> | undefined;
+  let handshake: ReturnType<typeof setTimeout> | undefined;
   let attempts = 0;
+  let deadline = Date.now() + CONNECT_WINDOW_MS;
   let disposed = false;
   const encoder = new TextEncoder();
   const connect = () => {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) {
+      onPhase("closed");
+      return;
+    }
     const url = new URL(`/api${SANDBOX_API}/terminal`, location.href);
     url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
     url.searchParams.set("cols", String(terminal.cols));
     url.searchParams.set("rows", String(terminal.rows));
     const connection = new WebSocket(scopedUrl(url.toString()));
     socket = connection;
+    let opened = false;
+    handshake = setTimeout(() => connection.close(), remaining);
     connection.binaryType = "arraybuffer";
     connection.onopen = () => {
+      clearTimeout(handshake);
       if (disposed) {
         connection.close();
         return;
       }
+      opened = true;
       attempts = 0;
       onPhase("open");
       terminal.reset();
@@ -44,14 +56,20 @@ function connectTerminal(
       if (!disposed && event.data instanceof ArrayBuffer)
         terminal.write(new Uint8Array(event.data));
     };
-    connection.onclose = (event) => {
+    connection.onclose = async (event) => {
+      clearTimeout(handshake);
       if (disposed) return;
-      if (event.code === 1000 || attempts >= 10) {
+      const starting = !opened && event.code !== 1000 && (await isStarting());
+      if (disposed) return;
+      if (starting) attempts = 0;
+      if (opened || starting) deadline = Date.now() + CONNECT_WINDOW_MS;
+      const remaining = deadline - Date.now();
+      if (event.code === 1000 || event.code === 1008 || attempts >= 10 || remaining <= 0) {
         onPhase("closed");
         return;
       }
       onPhase("connecting");
-      retry = setTimeout(connect, Math.min(1000 * 2 ** attempts++, 15_000));
+      retry = setTimeout(connect, Math.min(1000 * 2 ** attempts++, 15_000, remaining));
     };
     connection.onerror = () => connection.close();
   };
@@ -67,6 +85,7 @@ function connectTerminal(
   return () => {
     disposed = true;
     clearTimeout(retry);
+    clearTimeout(handshake);
     socket?.close();
     input.dispose();
     resize.dispose();
@@ -82,17 +101,24 @@ export function SandboxTerminal({
   const hostRef = useRef<HTMLDivElement>(null);
   const [phase, setPhase] = useState<ConnectionPhase>("connecting");
   const [session, setSession] = useState(0);
+  const queryClient = useQueryClient();
 
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
-    setPhase("connecting");
     const terminal = new Terminal({ cursorBlink: true, fontSize: 13 });
     const fit = new FitAddon();
     terminal.open(host);
     terminal.loadAddon(fit);
     fit.fit();
-    const disconnect = connectTerminal(terminal, setPhase);
+    const disconnect = connectTerminal(terminal, setPhase, () =>
+      queryClient
+        .fetchQuery({ ...sandboxStatusQuery(api), staleTime: 2000 })
+        .then(
+          (sandbox) => sandbox.status === "starting",
+          () => false,
+        ),
+    );
     const observer = new ResizeObserver(() => fit.fit());
     observer.observe(host);
     return () => {
@@ -100,7 +126,7 @@ export function SandboxTerminal({
       disconnect();
       terminal.dispose();
     };
-  }, [session]);
+  }, [session, queryClient]);
 
   return (
     <div className={`relative w-full ${className}`}>
@@ -113,7 +139,7 @@ export function SandboxTerminal({
           {phase === "connecting" ? (
             <>
               <Loader2 className="size-4 animate-spin" />
-              {t(SANDBOX_STATUS_LABEL_KEYS.starting)}
+              {t("sandbox.terminal.connecting")}
             </>
           ) : (
             <>
@@ -121,7 +147,10 @@ export function SandboxTerminal({
               <Button
                 size="sm"
                 variant="secondary"
-                onClick={() => setSession((n) => n + 1)}
+                onClick={() => {
+                  setPhase("connecting");
+                  setSession((n) => n + 1);
+                }}
               >
                 {t("sandbox.terminal.reconnect")}
               </Button>

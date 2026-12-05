@@ -18,6 +18,10 @@ import {
   SANDBOX_BILLING_INTERVAL_MS,
   SANDBOX_IDLE_TIMEOUT_MS,
 } from "./usage";
+import {
+  CONTAINER_SNAPSHOT_KEY,
+  SnapshotContainerAPI,
+} from "./container-snapshot";
 import { recordSnapshot } from "./snapshot";
 import type { SandboxRunState } from "@liaoran/shared/agent/sandbox-tools";
 import {
@@ -26,6 +30,7 @@ import {
   restoreBackup,
   saveBackup,
 } from "./backups";
+import { waitFor } from "./deadline";
 import { execStream } from "./exec";
 import {
   capture,
@@ -36,15 +41,51 @@ import {
   startProcess,
   wait,
 } from "./processes";
+import {
+  isSandboxSyncClosed,
+  SANDBOX_CONTAINER_SNAPSHOT,
+  SANDBOX_NOT_READY_MESSAGE,
+  SANDBOX_STOPPING_MESSAGE,
+} from "./provision";
 import { openTerminal } from "./terminal";
-import { SANDBOX_LOCAL_DIR, SANDBOX_STATE_DIR } from "./staging";
+import {
+  SANDBOX_LOCAL_DIR,
+  SANDBOX_STATE_DIR,
+  SANDBOX_STORE_PATH,
+} from "./staging";
 import { WORKSPACE_ROOT } from "@liaoran/shared/files/workspace-display";
 
 const CONFIG_KEY = "liaoran:sandbox-workspace";
+const CONTAINER_SNAPSHOT_TIMEOUT_MS = 30_000;
+const FLUSH_STORE = [
+  "sync",
+  `launch() { tr '\\0' '\\n' < /proc/1/environ | sed -n "s/^$1=//p"; }`,
+  `curl -fsS -m 10 -X POST -H "Authorization: Bearer $(launch RPC_CLIENT_SECRET)" "http://127.0.0.1:$(launch PORT)/__computerd/checkpoint"`,
+].join("\n");
 const READY_MARKER = `${SANDBOX_STATE_DIR}/.ready`;
+const WORKSPACE_START_STALL_MS = 90_000;
+const WORKSPACE_SAVE_TIMEOUT_MS = 45_000;
+const SHUTDOWN_STEP_TIMEOUT_MS = 5_000;
+const CONTAINER_DESTROY_TIMEOUT_MS = 10_000;
+const TERMINAL_OPEN_TIMEOUT_MS = 10_000;
+const SIGKILL = 9;
 interface SandboxConfiguration {
   userId: string;
   sandboxKey: string;
+}
+
+interface StartAttempt {
+  life: AbortSignal;
+  signal: AbortSignal;
+  progress?: () => void;
+  stage?: string;
+}
+
+function step<T>(attempt: StartAttempt, stage: string, run: () => Promise<T>) {
+  attempt.signal.throwIfAborted();
+  attempt.progress?.();
+  attempt.stage = stage;
+  return waitFor(run(), attempt.signal);
 }
 
 export class Sandbox extends withWorkspaceContainer(
@@ -58,7 +99,8 @@ export class Sandbox extends withWorkspaceContainer(
   );
   private readonly starting = new Map<string, Promise<unknown>>();
   private stopping: Promise<void> | null = null;
-  private booting = false;
+  private life = new AbortController();
+  private preparing = false;
   private executions = 0;
   private monitoring: Promise<void> | null = null;
   private readonly usage = new SandboxUsageMeter(
@@ -81,6 +123,12 @@ export class Sandbox extends withWorkspaceContainer(
     ctx.blockConcurrencyWhile(async () => {
       if (await this.usage.active()) await this.scheduleBilling();
     });
+  }
+
+  override getWorkspaceContainer() {
+    return SANDBOX_CONTAINER_SNAPSHOT
+      ? new SnapshotContainerAPI(this.ctx)
+      : super.getWorkspaceContainer();
   }
 
   private get container(): Container {
@@ -120,26 +168,37 @@ export class Sandbox extends withWorkspaceContainer(
       this.config = config;
       await this.ctx.storage.put(CONFIG_KEY, config);
     }
-    await this.ensureRunning();
-    return this.isWorkspaceReady();
   }
 
-  private async ensureRunning() {
-    if (this.stopping) throw new Error("Sandbox is stopping");
-    const config = await this.configuration();
-    const owner = await this.workspaceOwner();
+  private async ensureRunning(attempt?: StartAttempt) {
+    const life = this.life.signal;
+    const start = attempt ?? { life, signal: life };
+    start.signal.throwIfAborted();
+    const [config, owner] = await Promise.all([
+      this.configuration(),
+      this.workspaceOwner(),
+    ]);
     try {
-      if (this.container.running) await this.sampleUsage(true);
-      else await this.usage.close();
-      await this.assertCredits();
+      await step(start, "billing and credits", async () => {
+        if (this.container.running) await this.sampleUsage(true);
+        else await this.usage.close();
+      });
+      await step(start, "credit check", () => this.assertCredits());
       const startedAt = Date.now();
       try {
-        await owner.syncSandbox(config.sandboxKey);
+        await step(start, "workspace sync", () =>
+          owner.syncSandbox(config.sandboxKey, undefined, start.progress),
+        );
       } finally {
-        if (this.container.running) await this.sampleUsage(true, startedAt);
+        if (this.container.running && !start.life.aborted)
+          await this.sampleUsage(true, startedAt);
       }
-      await this.container.setInactivityTimeout(SANDBOX_IDLE_TIMEOUT_MS);
+      await step(start, "container inactivity timeout", () =>
+        this.container.setInactivityTimeout(SANDBOX_IDLE_TIMEOUT_MS),
+      );
     } catch (error) {
+      if (start.signal.aborted) throw error;
+      if (isSandboxSyncClosed(error)) throw new Error(SANDBOX_NOT_READY_MESSAGE);
       if (this.container.running)
         this.ctx.waitUntil(
           this.stop().catch((failure) =>
@@ -148,6 +207,7 @@ export class Sandbox extends withWorkspaceContainer(
         );
       throw error;
     }
+    start.signal.throwIfAborted();
     return owner;
   }
 
@@ -251,57 +311,172 @@ export class Sandbox extends withWorkspaceContainer(
 
   runState(): SandboxRunState {
     if (this.stopping) return "stopping";
-    if (this.booting) return "starting";
+    if (this.preparing) return "starting";
     return this.container.running ? "running" : "stopped";
   }
 
   stop() {
-    this.stopping ??= this.snapshotAndDestroy().finally(() => {
+    return this.shutdown(false, true);
+  }
+
+  destroy(discardWorkspace = false) {
+    return this.shutdown(discardWorkspace, false);
+  }
+
+  private shutdown(discardWorkspace: boolean, saveSnapshot: boolean) {
+    this.stopping ??= this.destroyContainer(discardWorkspace, saveSnapshot).finally(() => {
       this.stopping = null;
+      this.life = new AbortController();
     });
     return this.stopping;
   }
 
-  private async snapshotAndDestroy() {
-    const { userId, sandboxKey } = await this.configuration();
+  private async saveShutdownSnapshot(
+    { userId, sandboxKey }: SandboxConfiguration,
+    deadline: number,
+  ) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) return;
+    const signal = AbortSignal.timeout(remaining);
     try {
-      if (this.container.running)
-        await recordSnapshot(
-          this.env,
-          await getTenantDb(userId, this.env),
-          sandboxKey,
-          (ttl) => this.createBackup({ ttl }),
-        );
-    } finally {
-      await this.destroyContainer();
+      await waitFor(
+        getTenantDb(userId, this.env).then((db) =>
+          recordSnapshot(this.env, db, sandboxKey, (ttl) => this.backupDirectory(ttl, signal), signal),
+        ),
+        signal,
+      );
+    } catch (error) {
+      log.warn("sandbox", "shutdown snapshot did not finish", { error: errorMessage(error) });
     }
   }
 
-  private async isWorkspaceReady() {
-    return capture(this.container, ["test", "-f", READY_MARKER]).then(
+  private async saveContainerSnapshot(sandboxKey: string) {
+    const signal = AbortSignal.timeout(CONTAINER_SNAPSHOT_TIMEOUT_MS);
+    const startedAt = Date.now();
+    try {
+      const checkpointed = await capture(
+        this.container,
+        ["sh", "-c", FLUSH_STORE],
+        { signal },
+      ).then(
+        () => true,
+        () => false,
+      );
+      const snapshot = await waitFor(
+        this.container.snapshotContainer({ name: "workspace" }),
+        signal,
+      );
+      await this.ctx.storage.put(CONTAINER_SNAPSHOT_KEY, snapshot);
+      log.info("sandbox", "container snapshot saved", {
+        sandboxKey,
+        bytes: snapshot.size,
+        checkpointed,
+        elapsedMs: Date.now() - startedAt,
+      });
+    } catch (error) {
+      log.warn("sandbox", "container snapshot did not finish", {
+        sandboxKey,
+        error: errorMessage(error),
+        elapsedMs: Date.now() - startedAt,
+      });
+    }
+  }
+
+  private async isWorkspaceReady(signal?: AbortSignal) {
+    return capture(this.container, ["test", "-f", READY_MARKER], { signal }).then(
       () => true,
       () => false,
     );
   }
 
-  prepareWorkspace(config: SandboxConfiguration, backup: Backup | null) {
-    return this.shareStart("workspace", async () => {
-      this.booting = !this.container.running;
-      if (this.booting) this.broadcastStatus(config.userId, "starting");
+  async prepareWorkspace(config: SandboxConfiguration, backup: Backup | null) {
+    const life = this.life.signal;
+    life.throwIfAborted();
+    const start = this.shareStart("workspace", async () => {
+      const stall = new AbortController();
+      let watchdog: ReturnType<typeof setTimeout> | undefined;
+      const progress = () => {
+        clearTimeout(watchdog);
+        watchdog = setTimeout(() => stall.abort(), WORKSPACE_START_STALL_MS);
+      };
+      const signal = AbortSignal.any([life, stall.signal]);
+      const attempt: StartAttempt = { life, signal, progress };
       try {
-        let staleBackup = false;
-        const ready = await this.configureWorkspace(config);
-        if (!ready) {
-          staleBackup = await this.restore(backup);
-          await this.markWorkspaceReady();
-        }
-        if (this.booting || !ready)
-          this.broadcastStatus(config.userId, "running");
+        this.preparing = !(
+          this.container.running &&
+          (await step(attempt, "initial readiness check", () =>
+            this.isWorkspaceReady(signal),
+          ))
+        );
+        if (this.preparing) this.broadcastStatus(config.userId, "starting");
+        await step(attempt, "configuration", () => this.configureWorkspace(config));
+        await this.ensureRunning(attempt);
+        const ready = await step(attempt, "workspace readiness check", () =>
+          this.isWorkspaceReady(signal),
+        );
+        if (ready) return { staleBackup: false };
+        this.preparing = true;
+        const staleBackup = await step(attempt, "dependency restore", () =>
+          this.restore(backup, signal),
+        );
+        await step(attempt, "workspace ready marker", () =>
+          this.markWorkspaceReady(signal),
+        );
         return { staleBackup };
+      } catch (error) {
+        if (!stall.signal.aborted) throw error;
+        life.throwIfAborted();
+        log.warn("sandbox", "workspace preparation stalled", {
+          sandboxKey: config.sandboxKey,
+          stage: attempt.stage,
+        });
+        await this.cancelStartupSync(config.sandboxKey, life);
+        throw new Error(SANDBOX_NOT_READY_MESSAGE);
       } finally {
-        this.booting = false;
+        clearTimeout(watchdog);
+        if (this.preparing && !life.aborted) {
+          this.preparing = false;
+          this.broadcastStatus(
+            config.userId,
+            this.container.running ? "running" : "stopped",
+          );
+          if (this.container.running)
+            this.ctx.waitUntil(this.logStore(config.sandboxKey));
+        }
       }
     });
+    this.ctx.waitUntil(start.catch(() => {}));
+    return start;
+  }
+
+  private logStore(sandboxKey: string) {
+    return capture(this.container, ["stat", "-c", "%s", SANDBOX_STORE_PATH], {
+      signal: AbortSignal.timeout(2000),
+    }).then(
+      (bytes) =>
+        log.info("sandbox", "workspace store is on disk", {
+          sandboxKey,
+          bytes: Number(bytes),
+        }),
+      (error) =>
+        log.warn("sandbox", "workspace store is not on disk", {
+          sandboxKey,
+          error: errorMessage(error),
+        }),
+    );
+  }
+
+  private async cancelStartupSync(sandboxKey: string, life: AbortSignal) {
+    const signal = AbortSignal.timeout(SHUTDOWN_STEP_TIMEOUT_MS);
+    try {
+      const owner = await waitFor(this.workspaceOwner(), signal);
+      life.throwIfAborted();
+      await waitFor(owner.closeSandbox(sandboxKey, true), signal);
+    } catch (error) {
+      log.warn("sandbox", "failed to close the stalled workspace connection", {
+        sandboxKey, error: errorMessage(error),
+      });
+    }
   }
 
   private broadcastStatus(userId: string, status: SandboxRunState) {
@@ -313,10 +488,10 @@ export class Sandbox extends withWorkspaceContainer(
     );
   }
 
-  private async restore(backup: Backup | null) {
+  private async restore(backup: Backup | null, signal: AbortSignal) {
     if (!backup) return false;
     try {
-      await restoreBackup(this.backups, this.env.BACKUP_BUCKET, backup);
+      await restoreBackup(this.backups, this.env.BACKUP_BUCKET, backup, signal);
       return false;
     } catch (e) {
       if (e instanceof BackupGoneError) return true;
@@ -326,45 +501,91 @@ export class Sandbox extends withWorkspaceContainer(
     }
   }
 
-  private async markWorkspaceReady() {
+  private async markWorkspaceReady(signal: AbortSignal) {
     await capture(this.container, [
       "sh",
       "-c",
-      'mkdir -p "$(dirname "$1")" && touch "$1"',
+      'mkdir -p "$(dirname "$1")" "$2" && touch "$1"',
       "sh",
       READY_MARKER,
-    ]);
+      WORKSPACE_ROOT,
+    ], { signal });
   }
 
-  destroy(discardWorkspace = false) {
-    this.stopping ??= this.destroyContainer(discardWorkspace).finally(() => {
-      this.stopping = null;
-    });
-    return this.stopping;
+  private async closeWorkspace(sandboxKey: string, running: boolean, deadline: number) {
+    const remaining = deadline - Date.now();
+    const signal = remaining > 0
+      ? AbortSignal.timeout(remaining)
+      : AbortSignal.abort(new Error("Sandbox workspace save timed out"));
+    const owner = await waitFor(
+      this.workspaceOwner(),
+      AbortSignal.timeout(Math.max(remaining, SHUTDOWN_STEP_TIMEOUT_MS)),
+    );
+    try {
+      signal.throwIfAborted();
+      if (running) await waitFor(owner.syncSandbox(sandboxKey, deadline), signal);
+      signal.throwIfAborted();
+      await waitFor(owner.closeSandbox(sandboxKey), signal);
+    } catch (error) {
+      log.warn("sandbox", "closing an incomplete workspace sync", {
+        sandboxKey, error: errorMessage(error),
+      });
+      await waitFor(
+        owner.closeSandbox(sandboxKey, true),
+        AbortSignal.timeout(SHUTDOWN_STEP_TIMEOUT_MS),
+      );
+    }
   }
 
-  private async destroyContainer(discardWorkspace = false) {
+  private async terminateContainer() {
+    const container = this.container;
+    try {
+      await waitFor(container.destroy(), AbortSignal.timeout(CONTAINER_DESTROY_TIMEOUT_MS));
+    } catch (error) {
+      if (!container.running) return;
+      log.warn("sandbox", "container destroy did not finish, sending SIGKILL", {
+        error: errorMessage(error),
+      });
+      try {
+        container.signal(SIGKILL);
+        await waitFor(container.monitor(), AbortSignal.timeout(SHUTDOWN_STEP_TIMEOUT_MS));
+      } catch (failure) {
+        if (container.running) throw failure;
+      }
+      if (container.running) throw error;
+    }
+  }
+
+  private async destroyContainer(discardWorkspace: boolean, saveSnapshot: boolean) {
+    const deadline = Date.now() + WORKSPACE_SAVE_TIMEOUT_MS;
+    this.life.abort(new Error(SANDBOX_STOPPING_MESSAGE));
     this.starting.clear();
+    this.preparing = false;
     const config = await this.configuration().catch(() => null);
     const running = this.container.running;
+    if (!saveSnapshot) await this.ctx.storage.delete(CONTAINER_SNAPSHOT_KEY);
     try {
-      if (config && running && !discardWorkspace)
-        await (await this.workspaceOwner()).syncSandbox(config.sandboxKey);
-    } finally {
-      try {
-        if (config && !discardWorkspace)
-          await (await this.workspaceOwner()).closeSandbox(config.sandboxKey);
-      } finally {
-        const cpu = await this.cpuSample();
-        try {
-          await this.usage.close(running ? Date.now() : undefined, cpu);
-        } finally {
-          await this.container.destroy();
-          if (await this.usage.active()) await this.scheduleBilling();
-          else await this.ctx.storage.deleteAlarm();
-          if (config && running) this.broadcastStatus(config.userId, "stopped");
+      if (config && !discardWorkspace) {
+        await this.closeWorkspace(config.sandboxKey, running, deadline);
+        if (saveSnapshot && this.container.running) {
+          await this.saveShutdownSnapshot(config, deadline);
+          if (SANDBOX_CONTAINER_SNAPSHOT && this.container.running)
+            await this.saveContainerSnapshot(config.sandboxKey);
         }
       }
+    } finally {
+      const cpu = await waitFor(this.cpuSample(), AbortSignal.timeout(2000)).catch(() => null);
+      const settlement = waitFor(
+        this.usage.close(running ? Date.now() : undefined, cpu),
+        AbortSignal.timeout(SHUTDOWN_STEP_TIMEOUT_MS),
+      );
+      const [compute, billing] = await Promise.allSettled([this.terminateContainer(), settlement]);
+      if (compute.status === "fulfilled" && billing.status === "fulfilled")
+        await this.ctx.storage.deleteAlarm();
+      else await this.scheduleBilling();
+      if (compute.status === "rejected") throw compute.reason;
+      if (config && running) this.broadcastStatus(config.userId, "stopped");
+      if (billing.status === "rejected") throw billing.reason;
     }
   }
 
@@ -412,28 +633,52 @@ export class Sandbox extends withWorkspaceContainer(
     const authorize = async () => {
       assertTenantWritable(await getTenantContextById(this.env.HYPERDRIVE, actorUserId, userId));
     };
-    await authorize();
-    await this.ensureRunning();
-    return openTerminal(this.container, request, {
-      cwd: WORKSPACE_ROOT,
-      authorize,
-      synchronize: async () => {
-        await this.usage.touch(Date.now());
-        await this.syncWorkspace();
-      },
-    });
+    const life = this.life.signal;
+    const deadline = new AbortController();
+    const timeout = setTimeout(
+      () => deadline.abort(new Error(SANDBOX_NOT_READY_MESSAGE)),
+      TERMINAL_OPEN_TIMEOUT_MS,
+    );
+    const { signal } = deadline;
+    try {
+      await waitFor(authorize(), signal);
+      life.throwIfAborted();
+      if (!this.container.running || !(await waitFor(this.isWorkspaceReady(signal), signal)))
+        throw new Error(SANDBOX_NOT_READY_MESSAGE);
+      return await waitFor(openTerminal(this.container, request, {
+        cwd: WORKSPACE_ROOT,
+        authorize,
+        beforeOpen: () => life.throwIfAborted(),
+        signal,
+        synchronize: async () => {
+          await this.usage.touch(Date.now());
+          await this.syncWorkspace();
+        },
+      }), signal);
+    } catch (error) {
+      if (signal.aborted) throw new Error(SANDBOX_NOT_READY_MESSAGE);
+      throw error;
+    } finally {
+      clearTimeout(timeout);
+    }
   }
 
   async createBackup(options: { ttl: number }): Promise<Backup> {
-    if (!this.stopping) await this.ensureRunning();
-    if (!(await this.isWorkspaceReady()))
+    await this.ensureRunning();
+    return this.backupDirectory(options.ttl);
+  }
+
+  private async backupDirectory(ttl: number, signal?: AbortSignal): Promise<Backup> {
+    signal?.throwIfAborted();
+    if (!(await this.isWorkspaceReady(signal)))
       throw new Error("Sandbox dependencies are not restored");
-    await capture(this.container, ["mkdir", "-p", SANDBOX_LOCAL_DIR]);
+    await capture(this.container, ["mkdir", "-p", SANDBOX_LOCAL_DIR], { signal });
     return saveBackup(
       this.backups,
       this.env.BACKUP_BUCKET,
       SANDBOX_LOCAL_DIR,
-      Date.now() + options.ttl * 1000,
+      Date.now() + ttl * 1000,
+      signal,
     );
   }
 
@@ -511,7 +756,9 @@ export class Sandbox extends withWorkspaceContainer(
   private shareStart<T>(key: string, start: () => Promise<T>): Promise<T> {
     const existing = this.starting.get(key);
     if (existing) return existing as Promise<T>;
-    const run = start().finally(() => this.starting.delete(key));
+    const run = start().finally(() => {
+      if (this.starting.get(key) === run) this.starting.delete(key);
+    });
     this.starting.set(key, run);
     return run;
   }

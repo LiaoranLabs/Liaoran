@@ -1,4 +1,5 @@
 import {
+  type SyncProgress,
   type Workspace,
   type DurableObjectStorageLike,
 } from "@cloudflare/computer";
@@ -55,11 +56,15 @@ export async function pullWorkspace(
   storage: WorkspaceStorage,
   backend: string,
   quota: BillingPlanQuota,
+  onBlock?: (block: SyncProgress) => void,
 ) {
   let changed = 0;
   storage.quota = quota;
   try {
-    for await (const block of computer.pull(backend)) changed += block.entries;
+    for await (const block of computer.pull(backend)) {
+      changed += block.entries;
+      onBlock?.(block);
+    }
   } finally {
     storage.quota = null;
   }

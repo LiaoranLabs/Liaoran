@@ -631,6 +631,7 @@ export const zhCN: TranslationDictionary = {
   "sandbox.panel.stop": "停止",
   "sandbox.panel.restart": "重启",
   "settings.sandboxes": "沙箱",
+  "sandbox.terminal.connecting": "正在连接终端…",
   "sandbox.terminal.disconnected": "终端已断开",
   "sandbox.terminal.reconnect": "重新连接",
   "sandbox.settings.title": "沙箱",

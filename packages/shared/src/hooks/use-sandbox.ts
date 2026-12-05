@@ -10,6 +10,11 @@ import type { HttpClient } from "../http/types.ts";
 
 const ACTIVE_POLL_MS = 30_000;
 
+export const sandboxStatusQuery = (api: Pick<HttpClient, "get">) => ({
+  queryKey: SANDBOX_STATUS_KEY,
+  queryFn: () => api.get<SandboxStatus>(SANDBOX_API),
+});
+
 export function useSandboxStatus({
   api,
   queryClient,
@@ -21,8 +26,7 @@ export function useSandboxStatus({
 }) {
   return useQuery(
     {
-      queryKey: SANDBOX_STATUS_KEY,
-      queryFn: () => api.get<SandboxStatus>(SANDBOX_API),
+      ...sandboxStatusQuery(api),
       enabled,
       refetchInterval: (query) =>
         isSandboxUp(query.state.data?.status) ||

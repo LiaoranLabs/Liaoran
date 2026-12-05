@@ -7,6 +7,8 @@ export async function openTerminal(
     cwd: string;
     synchronize: () => Promise<void>;
     authorize: () => Promise<void>;
+    beforeOpen: () => void;
+    signal?: AbortSignal;
   },
 ): Promise<Response> {
   if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
@@ -17,10 +19,13 @@ export async function openTerminal(
   if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(session))
     return new Response("Invalid session", { status: 400 });
   await options.authorize();
+  options.signal?.throwIfAborted();
+  options.beforeOpen();
   const process = await container.exec(
     ["tmux", "-u", "new-session", "-A", "-s", session],
     {
       cwd: options.cwd,
+      signal: options.signal,
       env: { TERM: "xterm-256color", LANG: "C.UTF-8", LC_ALL: "C.UTF-8" },
       pty: {
         cols: Number(url.searchParams.get("cols")) || 80,
@@ -28,6 +33,13 @@ export async function openTerminal(
       },
     },
   );
+  try {
+    options.signal?.throwIfAborted();
+    options.beforeOpen();
+  } catch (error) {
+    killWhileRunning(process)();
+    throw error;
+  }
   const [client, server] = Object.values(new WebSocketPair());
   server.binaryType = "arraybuffer";
   server.accept();

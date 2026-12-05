@@ -54,7 +54,7 @@ function SandboxActions({
         <Button
           size="sm"
           variant="ghost"
-          disabled={!canWrite || stopping || sandboxStatus === "starting"}
+          disabled={!canWrite || stopping}
           onClick={() => stop.mutate()}
         >
           {t(

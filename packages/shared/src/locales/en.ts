@@ -649,6 +649,7 @@ export const en: TranslationDictionary = {
   "sandbox.panel.stop": "Stop",
   "sandbox.panel.restart": "Restart",
   "settings.sandboxes": "Sandbox",
+  "sandbox.terminal.connecting": "Connecting to terminal…",
   "sandbox.terminal.disconnected": "Terminal disconnected",
   "sandbox.terminal.reconnect": "Reconnect",
   "sandbox.settings.title": "Sandbox",

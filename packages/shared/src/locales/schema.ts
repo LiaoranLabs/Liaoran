@@ -664,6 +664,7 @@ export const messageKeys = [
   "sandbox.panel.stop",
   "sandbox.panel.restart",
   "settings.sandboxes",
+  "sandbox.terminal.connecting",
   "sandbox.terminal.disconnected",
   "sandbox.terminal.reconnect",
   "sandbox.settings.title",

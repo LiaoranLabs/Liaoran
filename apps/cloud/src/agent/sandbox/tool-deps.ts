@@ -3,7 +3,12 @@ import { agentSandboxEnabled } from "@liaoran/shared/agent/sandbox-tools";
 import type { TenantDb } from "../../db";
 import type { SandboxExecDeps } from "../../lib/agent-tools/types";
 import { asBillingLimitError } from "../../lib/billing/errors";
-import { getUserSandbox, sandboxKeyForUser } from "./provision";
+import {
+  getUserSandbox,
+  isSandboxNotReady,
+  isSandboxStopping,
+  sandboxKeyForUser,
+} from "./provision";
 import {
   getSandboxRow,
   setSandboxBackup,
@@ -33,14 +38,20 @@ export async function ensureWorkbenchReady(
     { userId: input.userId, sandboxKey },
     row?.backupJson ? JSON.parse(row.backupJson) : null,
   );
-  if (staleBackup)
-    await setSandboxBackup(input.db, sandboxKey, null).catch(() => {});
+  if (staleBackup && row?.backupJson)
+    await setSandboxBackup(input.db, sandboxKey, null, row.backupJson).catch(() => {});
   return sandbox;
 }
 
 function describeProvisionFailure(e: unknown): Error {
   const billing = asBillingLimitError(e);
   if (billing) return billing;
+  if (isSandboxStopping(e))
+    return new Error("sandbox is stopping; retry shortly.");
+  if (isSandboxNotReady(e))
+    return new Error(
+      "sandbox workspace is still being prepared; progress is kept, retry shortly.",
+    );
   const message = e instanceof Error ? e.message : String(e);
   return new Error(
     `sandbox unavailable (capacity or provisioning failure): ${message}. ` +

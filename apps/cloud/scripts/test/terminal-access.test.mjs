@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import ts from "typescript";
+import { createTestSourceLoader } from "../lib/test-source-loader.mjs";
 
 const { outputText } = ts.transpileModule(
   readFileSync(new URL("../../src/agent/sandbox/terminal.ts", import.meta.url), "utf8"),
@@ -9,7 +11,7 @@ const { outputText } = ts.transpileModule(
 );
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 
-async function fixture() {
+async function fixture({ beforeOpen = () => {}, onExec = () => {} } = {}) {
   let allowed = true;
   let killed = false;
   let stdout;
@@ -55,9 +57,10 @@ async function fixture() {
     (callback) => { checkpoint = callback; return 1; },
     () => { checkpoint = undefined; },
   );
-  const response = await exports.openTerminal({ exec: async () => process },
+  const response = await exports.openTerminal({ exec: async () => { onExec(); return process; } },
     new Request("https://liaoran.test/api/sandbox/terminal", { headers: { Upgrade: "websocket" } }), {
       cwd: "/workspace",
+      beforeOpen,
       authorize: async () => {
         checks++;
         if (!allowed) throw new Error("Membership revoked");
@@ -75,6 +78,70 @@ async function fixture() {
     checkpoint: () => checkpoint?.(),
   };
 }
+
+test("a terminal cannot open after shutdown begins during authorization", async () => {
+  const stopping = new Error("Sandbox is stopping");
+  await assert.rejects(fixture({
+    beforeOpen: () => { throw stopping; },
+    onExec: () => assert.fail("The terminal process must wait for a new connection"),
+  }), stopping);
+});
+
+test("terminal upgrades report a shutdown conflict and accept a later retry", async () => {
+  const load = createTestSourceLoader(fileURLToPath(new URL("../../..", import.meta.url)));
+  const provision = load("cloud/src/agent/sandbox/provision.ts", { "./registry": {} });
+  const { SANDBOX_STOPPING_MESSAGE: stopping, SANDBOX_NOT_READY_MESSAGE: notReady } = provision;
+  const errors = [];
+  let phase = "prepare";
+  const sandbox = {
+    runState: async () => "stopping",
+    fetch: async (request) => {
+      if (phase === "upgrade") throw new Error(stopping);
+      assert.equal(request.headers.get("x-actor-user-id"), "actor");
+      return new Response("terminal");
+    },
+  };
+  const { sandboxRouter } = load("cloud/src/routes/sandbox.ts", {
+    "../agent/sandbox/gc": {},
+    "../agent/sandbox/provision": provision,
+    "../agent/sandbox/registry": {},
+    "../agent/sandbox/snapshot": {},
+    "../agent/sandbox/tool-deps": { ensureWorkbenchReady: async () => {
+      if (phase === "prepare") throw new Error(stopping);
+      if (phase === "timeout") throw new Error(notReady);
+      if (phase === "failed") throw new Error("Restore failed");
+      return sandbox;
+    } },
+    "../lib/billing/errors": { asBillingLimitError: () => null },
+    "../lib/billing/plan-features": { assertCanUseBillingFeature: async () => {} },
+    "../lib/tenant-context": { ACTOR_USER_ID_HEADER: "x-actor-user-id", assertTenantWritable() {} },
+    "../lib/with-auth": { withAuthedTenantDb: (_, run) => run({ id: "actor" }, { userId: "space" }) },
+  });
+  sandboxRouter.onError((error, c) => { errors.push(error.message); return c.text("Internal server error", 500); });
+  const env = { Sandbox: { getByName: () => sandbox } };
+  const connect = () => sandboxRouter.request("/terminal", { headers: { Upgrade: "websocket" } }, env);
+
+  for (const stage of ["prepare", "upgrade"]) {
+    phase = stage;
+    const response = await connect();
+    assert.equal(response.status, 409);
+    assert.equal((await response.json()).code, "sandbox_stopping");
+  }
+  assert.equal((await sandboxRouter.request("/restart", { method: "POST" }, env)).status, 409);
+
+  phase = "timeout";
+  const timedOut = await connect();
+  assert.equal(timedOut.status, 503);
+  assert.equal((await timedOut.json()).code, "sandbox_not_ready");
+
+  phase = "ready";
+  assert.equal(await (await connect()).text(), "terminal");
+  assert.deepEqual(errors, []);
+
+  phase = "failed";
+  assert.equal((await connect()).status, 500);
+  assert.deepEqual(errors, ["Restore failed"]);
+});
 
 test("terminal rechecks membership before input and blocks removed or demoted members", async () => {
   const terminal = await fixture();
