@@ -65,10 +65,7 @@ function measureWindow(window: SandboxUsageWindow) {
   return { seconds, cpuSeconds, totalUsd };
 }
 
-export function priceSandboxUsage(
-  key: string,
-  window: SandboxUsageWindow,
-): AiUsageCost {
+export function priceSandboxUsage(key: string, window: SandboxUsageWindow) {
   const { seconds, cpuSeconds, totalUsd } = measureWindow(window);
   const { version, rates } = window.price ?? SANDBOX_BASELINE_PRICE;
   const rules = { ...window.rules, minimumUsdPerRun: 0 };
@@ -92,6 +89,7 @@ export function priceSandboxUsage(
       to: window.to,
       cpuSeconds,
       cpuSource: window.cpuSource,
+      estimatedCpuSeconds: window.cpuSource === "estimated" ? cpuSeconds : 0,
       memoryGibSeconds: seconds,
       diskGbSeconds: seconds * SPEC.diskGb,
       durableObjectGbSeconds: seconds * SPEC.durableObjectGb,
@@ -99,6 +97,27 @@ export function priceSandboxUsage(
       costMultiplier: rules.costMultiplier,
       credits,
     },
+  } satisfies AiUsageCost;
+}
+
+type SandboxUsage = NonNullable<AiUsageCost["sandbox"]>;
+
+export function mergeSandboxUsage(
+  previous: SandboxUsage,
+  next: ReturnType<typeof priceSandboxUsage>["sandbox"],
+): SandboxUsage {
+  return {
+    ...previous,
+    to: next.to,
+    cpuSeconds: previous.cpuSeconds + next.cpuSeconds,
+    cpuSource: previous.cpuSource === next.cpuSource ? next.cpuSource : "mixed",
+    estimatedCpuSeconds:
+      (previous.estimatedCpuSeconds ?? 0) + next.estimatedCpuSeconds,
+    memoryGibSeconds: previous.memoryGibSeconds + next.memoryGibSeconds,
+    diskGbSeconds: previous.diskGbSeconds + next.diskGbSeconds,
+    durableObjectGbSeconds:
+      previous.durableObjectGbSeconds + next.durableObjectGbSeconds,
+    credits: Number((previous.credits + next.credits).toFixed(6)),
   };
 }
 

@@ -665,8 +665,10 @@ the UI displays 100 Credits per dollar.
 
 `ai_usage_costs` retains `pricing.kind = 'sandbox'`, `method = 'estimated'`, resource
 quantities, rates, CPU measurement source, session ID, interval and Credits charged,
-even with model details disabled. The existing ledger receipt and period/purchased
-credit updates commit together, preventing duplicate charges after retries.
+even with model details disabled. Consecutive intervals from the same session
+accumulate on one receipt while the billing period and quote stay the same.
+The receipt and period/purchased credit updates commit together at each checkpoint,
+preventing duplicate charges after retries.
 Sandbox adds no model tokens or AI run count. Apply migration
 `0009_sandbox_usage` before deploying; it permits Sandbox receipts without a task
 owner and grants updates only to `ai_models.fetched_at`

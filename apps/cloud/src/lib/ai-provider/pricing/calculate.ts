@@ -36,13 +36,15 @@ export interface AiUsageCost {
     from: number;
     to: number;
     cpuSeconds: number;
-    cpuSource: "measured" | "estimated";
+    cpuSource: "measured" | "estimated" | "mixed";
+    estimatedCpuSeconds?: number;
     memoryGibSeconds: number;
     diskGbSeconds: number;
     durableObjectGbSeconds: number;
     rates: { cpu: number; memory: number; disk: number; durableObject: number };
     costMultiplier: number;
     credits: number;
+    billingPeriodStart?: string;
   };
   requests?: { count: number; unitCostUsd: number };
   mode?: AiMode;

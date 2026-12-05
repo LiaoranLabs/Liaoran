@@ -323,6 +323,102 @@ test("billing lifecycles use disposable PostgreSQL", async (t) => {
     AI_CREDIT_RULES_JSON: { minimumUsdPerRun: 0, roundingDecimalPlaces: 6 },
   };
 
+  const { recordSandboxUsage } = load(billing("sandbox-usage"), {
+    ...dependencies,
+    ...tenantSchema,
+    [billing("ai-usage")]: { resolveCreditUsagePeriod },
+  });
+  const sandboxWindow = (from) => ({
+    sessionId: crypto.randomUUID(),
+    from,
+    to: from + 60_000,
+    cpuSeconds: 1.5,
+    cpuSource: "measured",
+    costBefore: 0,
+    rules: { costMultiplier: 1.2, minimumUsdPerRun: 0, roundingDecimalPlaces: 6 },
+  });
+
+  await t.test("Sandbox merges checkpoints and a partial stop, while spending Credits once per checkpoint", async () => {
+    const { tenant, db } = tenantOf(await user());
+    const env = {
+      ...aiEnv,
+      AI_USAGE_DETAIL_MODE: "off",
+      BILLING_PLAN_QUOTAS_JSON: { ...aiEnv.BILLING_PLAN_QUOTAS_JSON, free: quota(0.0001) },
+    };
+    const settle = (window) => recordSandboxUsage(env, db, "workbench", window);
+    await tenant.sql.exec("INSERT INTO credit_wallets (balance, granted) VALUES (1, 1)");
+
+    const first = sandboxWindow(now.getTime());
+    const second = { ...first, from: first.to, to: first.to + 60_000, cpuSource: "estimated", costBefore: 0.0002928 };
+    const last = { ...first, from: second.to, to: second.to + 30_000, cpuSeconds: 0.75, costBefore: 0.0005856 };
+    await settle(first);
+    const [checkpoint] = await tenant.sql.exec("SELECT ai_credits_used FROM usage_periods");
+    assert.equal(checkpoint.ai_credits_used, 0.000352);
+
+    await Promise.all([settle(second), settle(second)]);
+    await settle(last);
+    await settle(second);
+    await settle(first);
+    await assert.rejects(settle({ ...last, to: last.to + 30_000 }), /overlaps an existing charge/);
+
+    const receipts = await tenant.sql.exec("SELECT cost_usd, pricing, created_at FROM ai_usage_costs");
+    assert.equal(receipts.length, 1);
+    const [receipt] = receipts;
+    assert.equal(receipt.created_at, now.toISOString());
+    assert.ok(Math.abs(receipt.cost_usd - 0.000732) < 1e-12);
+    const { sandbox } = receipt.pricing;
+    assert.deepEqual(
+      [sandbox.from, sandbox.to, sandbox.cpuSource, sandbox.cpuSeconds, sandbox.estimatedCpuSeconds, sandbox.memoryGibSeconds, sandbox.diskGbSeconds, sandbox.credits],
+      [first.from, last.to, "mixed", 3.75, 1.5, 150, 600, 0.000879],
+    );
+    assert.ok(Math.abs(sandbox.durableObjectGbSeconds - 19.2) < 1e-12);
+    const [period] = await tenant.sql.exec("SELECT ai_credits_used, ai_purchased_credits_used, ai_cost, ai_run_count FROM usage_periods");
+    const [wallet] = await tenant.sql.exec("SELECT used::float8 AS used FROM credit_wallets");
+    assert.equal(period.ai_run_count, 0);
+    assert.equal(period.ai_cost, receipt.cost_usd);
+    assert.equal(period.ai_credits_used.toFixed(6), "0.000879");
+    assert.equal(period.ai_purchased_credits_used.toFixed(6), "0.000779");
+    assert.equal(wallet.used.toFixed(6), "0.000779");
+  });
+
+  await t.test("Sandbox respects session, quote and billing period boundaries and recognizes legacy receipts", async () => {
+    const userId = await user();
+    const { tenant, db } = tenantOf(userId);
+    const { period } = await resolveUserEntitlement(postgres, userId, now);
+    const settle = (window) => recordSandboxUsage(aiEnv, db, "workbench", window);
+    const legacy = sandboxWindow(period.end.getTime() - 180_000);
+    const legacyId = `sandbox:${legacy.sessionId}:${legacy.from}:${legacy.to}`;
+    await tenant.sql.exec(
+      `INSERT INTO ai_usage_costs (id, provider, model, pricing, created_at)
+       VALUES ($1, 'cloudflare', 'sandbox/basic', '{"kind":"sandbox"}', $2)`,
+      legacyId, new Date(legacy.from).toISOString(),
+    );
+    await settle(legacy);
+    assert.equal((await tenant.sql.exec("SELECT id FROM usage_periods")).length, 0);
+
+    const first = { ...legacy, from: legacy.to, to: legacy.to + 60_000 };
+    const price = { version: "updated", rates: { cpu: 0.00003, memory: 0.0000025, disk: 0.00000007, durableObject: 0.0000125 } };
+    const second = { ...first, from: first.to, to: first.to + 60_000, price, costBefore: 0.0002928 };
+    const last = { ...second, from: second.to, to: second.to + 60_000, costBefore: 0.0006006 };
+    const restarted = { ...sandboxWindow(last.to), price };
+    await settle(first);
+    await settle(second);
+    await settle(last);
+    await settle(second);
+    await settle(restarted);
+
+    const receipts = await tenant.sql.exec("SELECT id, pricing FROM ai_usage_costs ORDER BY created_at");
+    assert.equal(receipts[0].id, legacyId);
+    assert.deepEqual(receipts.slice(1).map(({ pricing }) => [pricing.sandbox.from, pricing.sandbox.to]),
+      [first, second, last, restarted].map(({ from, to }) => [from, to]));
+    assert.notEqual(receipts[1].pricing.version, receipts[2].pricing.version);
+    assert.equal(receipts[2].pricing.version, receipts[3].pricing.version);
+    const periods = await tenant.sql.exec("SELECT period_start, ai_credits_used FROM usage_periods ORDER BY period_start");
+    assert.deepEqual(periods.map(({ period_start }) => period_start), [period.start.toISOString(), period.end.toISOString()]);
+    assert.equal(periods[0].ai_credits_used.toFixed(6), "0.000721");
+    assert.equal(periods[1].ai_credits_used.toFixed(6), "0.000740");
+  });
+
   await t.test("Free teams have zero included Credits and can spend purchased Credits", async () => {
     const ownerId = await user();
     await saveBillingSubscriptions(postgres, [snapshot(ownerId, {
