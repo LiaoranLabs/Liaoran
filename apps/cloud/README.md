@@ -628,6 +628,22 @@ already running container at the next checkpoint, after saving its workspace.
 Settlement failures also stop compute and retain pending charges for retry.
 Idle containers stop after ten minutes; active commands and terminals stay active.
 
+Files in `/workspace` are synchronized between the stored workspace and the
+container, except the paths in `SANDBOX_LOCAL_PATHS`
+(`src/agent/sandbox/staging.ts`), which stay on the container's disk. A path
+belongs on that list only when all of these hold:
+
+- a tool can rebuild it from files that are synchronized, such as a lockfile;
+- nobody needs to open, attach or share it from the app, because local paths
+  are invisible to the file tools;
+- its name belongs to one tool, so it cannot hide a folder a person created.
+
+Dependency trees, package stores and tool caches meet all three. Source,
+manifests, lockfiles, configuration and anything an agent produces for a
+person stay synchronized, including generic output folders such as `dist`,
+`build` and `out`. Local paths survive a stop through the dependency backup and
+are lost when that backup expires or the container is replaced without it.
+
 The `standard-2` instance has 1 vCPU, 6 GiB memory and 12 GB disk. Rates follow
 [Containers pricing](https://developers.cloudflare.com/containers/platform/pricing/):
 $0.000020/vCPU-second, $0.0000025/GiB-second memory and $0.00000007/GB-second disk.
