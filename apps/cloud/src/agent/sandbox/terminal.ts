@@ -1,11 +1,16 @@
 import { killWhileRunning } from "./processes.ts";
 
+const SYNC_INTERVAL_MS = 2000;
+const QUIET_AFTER_MS = 30_000;
+const QUIET_SYNC_INTERVAL_MS = 15_000;
+
 export async function openTerminal(
   container: Container,
   request: Request,
   options: {
     cwd: string;
     synchronize: () => Promise<void>;
+    touch: () => Promise<void>;
     authorize: () => Promise<void>;
     beforeOpen: () => void;
     signal?: AbortSignal;
@@ -64,23 +69,37 @@ export async function openTerminal(
       .finally(() => {
         pendingAuthorization = undefined;
       }));
+  let inputAt = Date.now();
+  let touchedAt = 0;
+  let syncedAt = 0;
   let pendingSync: Promise<void> | undefined;
   const synchronize = () =>
-    (pendingSync ??= authorize().then(options.synchronize).finally(
-      () => {
+    (pendingSync ??= authorize()
+      .then(async () => {
+        syncedAt = Date.now();
+        if (touchedAt < inputAt) {
+          touchedAt = syncedAt;
+          await options.touch();
+        }
+        await options.synchronize();
+      })
+      .finally(() => {
         pendingSync = undefined;
-      },
-    ));
+      }));
   const interval = setInterval(() => {
+    const now = Date.now();
+    if (now - inputAt >= QUIET_AFTER_MS && now - syncedAt < QUIET_SYNC_INTERVAL_MS)
+      return;
     void synchronize().catch(() => {
       if (server.readyState === WebSocket.OPEN)
         server.close(1011, "Workspace synchronization failed");
     });
-  }, 2000);
+  }, SYNC_INTERVAL_MS);
   server.addEventListener("message", (event) => {
     void authorize()
       .then(async () => {
         if (server.readyState !== WebSocket.OPEN) return;
+        inputAt = Date.now();
         if (typeof event.data === "string") {
           try {
             const { cols, rows } = JSON.parse(event.data);

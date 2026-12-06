@@ -18,6 +18,8 @@ async function fixture({ beforeOpen = () => {}, onExec = () => {} } = {}) {
   let resolveExit;
   let checkpoint;
   let checks = 0;
+  let syncs = 0;
+  let touches = 0;
   const writes = [];
   const resizes = [];
   const process = {
@@ -65,11 +67,14 @@ async function fixture({ beforeOpen = () => {}, onExec = () => {} } = {}) {
         checks++;
         if (!allowed) throw new Error("Membership revoked");
       },
-      synchronize: async () => {},
+      synchronize: async () => { syncs++; },
+      touch: async () => { touches++; },
     });
   assert.equal(response.status, 101);
   return {
     server, writes, resizes,
+    get syncs() { return syncs; },
+    get touches() { return touches; },
     get checks() { return checks; },
     get killed() { return killed; },
     revoke: () => { allowed = false; },
@@ -169,6 +174,36 @@ test("terminal output cannot disclose organization data after membership revocat
   assert.deepEqual(terminal.server.sent, [[7]]);
   assert.equal(terminal.server.code, 1008);
   assert.equal(terminal.killed, true);
+});
+
+test("only terminal input keeps the sandbox active and quiet terminals sync less often", async () => {
+  const realNow = Date.now;
+  let now = 1_000_000;
+  Date.now = () => now;
+  try {
+    const terminal = await fixture();
+    const tick = async (elapsed) => {
+      now += elapsed;
+      terminal.checkpoint();
+      await flush();
+    };
+    await tick(2000);
+    await tick(2000);
+    assert.deepEqual([terminal.touches, terminal.syncs], [1, 2]);
+    terminal.input(new Uint8Array([1]).buffer);
+    await flush();
+    await tick(2000);
+    assert.deepEqual([terminal.touches, terminal.syncs], [2, 3]);
+    terminal.output([7]);
+    await flush();
+    await tick(40_000);
+    await tick(2000);
+    assert.deepEqual([terminal.touches, terminal.syncs], [2, 4]);
+    await tick(15_000);
+    assert.deepEqual([terminal.touches, terminal.syncs], [2, 5]);
+  } finally {
+    Date.now = realNow;
+  }
 });
 
 test("idle terminals are closed by the authorization checkpoint", async () => {

@@ -650,10 +650,8 @@ export class Sandbox extends withWorkspaceContainer(
         authorize,
         beforeOpen: () => life.throwIfAborted(),
         signal,
-        synchronize: async () => {
-          await this.usage.touch(Date.now());
-          await this.syncWorkspace();
-        },
+        touch: () => this.usage.touch(Date.now()),
+        synchronize: () => this.syncWorkspace(),
       }), signal);
     } catch (error) {
       if (signal.aborted) throw new Error(SANDBOX_NOT_READY_MESSAGE);
