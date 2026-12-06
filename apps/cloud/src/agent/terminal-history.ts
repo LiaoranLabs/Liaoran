@@ -68,7 +68,7 @@ export function installTerminalHistory(host: {
 }
 
 export function terminalHistoryFrame<
-  T extends string | ArrayBuffer | ArrayBufferView,
+  T extends Parameters<Connection["send"]>[0],
 >(
   data: T,
   snapshot?: readonly UIMessage[],

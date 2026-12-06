@@ -12,7 +12,7 @@ export function createExecuteCodeTool(deps: ToolDeps) {
   return tool({
     description: [
       "Run JavaScript in an isolated durable workspace. Write an async function body; return the result.",
-      "The tools namespace is already imported from ws:tools. Tool results contain text, isError, and details.",
+      "The tools namespace is already imported from codemode:tools. Tool results contain text, isError, and details.",
       "Use tools for task data. node:fs/promises reads and writes the same shared user workspace as the file tools, within this run's file permissions.",
       `Available tools: ${Object.keys(tools).join(", ")}.`,
     ].join("\n"),
@@ -33,7 +33,7 @@ export function createExecuteCodeTool(deps: ToolDeps) {
         } catch (error) {
           if (!isNotFound(error)) throw error;
           handle = await runtime.exec(
-            `import * as tools from "ws:tools";\nexport default async function() {\n${code}\n}`,
+            `import * as tools from "codemode:tools";\nexport default async function() {\n${code}\n}`,
             {
               id: toolCallId,
               backend: "javascript",

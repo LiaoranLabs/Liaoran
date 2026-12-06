@@ -18,7 +18,7 @@ test("new executions use the SDK's missing-execution code and retain their tool-
       throw Object.assign(new Error("no such execution"), { code: "ENOENT" });
     },
     async exec(source, config) {
-      assert.match(source, /import \* as tools from "ws:tools"/);
+      assert.match(source, /import \* as tools from "codemode:tools"/);
       assert.equal(config.id, options.toolCallId);
       assert.equal(config.onInterrupt, "replay");
       return { result: async () => success };

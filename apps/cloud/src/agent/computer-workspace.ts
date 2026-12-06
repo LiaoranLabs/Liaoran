@@ -6,9 +6,9 @@ import {
   type LazyWorkspaceClient,
 } from "@cloudflare/computer";
 import {
-  WorkerJavaScriptBackend,
-  type WorkerJavaScriptBackendOptions,
-} from "@cloudflare/computer/backends/worker-javascript";
+  CodemodeBackend,
+  type CodemodeBackendOptions,
+} from "@cloudflare/computer/backends/codemode";
 import { createToolBindings } from "@cloudflare/computer/modules/tools";
 import { forAISDKTools } from "@cloudflare/computer/tools/ai-sdk";
 import type { Tool, ToolSet } from "ai";
@@ -100,12 +100,12 @@ export function executionFilesystem(
   });
 }
 
-class SharedJavaScriptBackend extends WorkerJavaScriptBackend {
+class SharedJavaScriptBackend extends CodemodeBackend {
   private readonly files: LazyWorkspaceClient["fs"];
   private readonly getTools: () => ToolSet;
 
   constructor(
-    options: WorkerJavaScriptBackendOptions,
+    options: CodemodeBackendOptions,
     files: LazyWorkspaceClient["fs"],
     getTools: () => ToolSet,
   ) {
@@ -181,7 +181,8 @@ export function createComputerWorkspace(
       onInterrupt: "replay",
       globalOutbound: null,
       modules: {
-        "ws:tools": codeModule,
+        "codemode:tools": codeModule,
+        "ws:tools": 'export * from "codemode:tools";',
       },
     },
     shared.fs,

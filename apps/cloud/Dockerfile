@@ -1,4 +1,4 @@
-FROM ghcr.io/cloudflare/computer-computerd-linux-x64:0.8.0 AS computerd
+FROM ghcr.io/cloudflare/computer-computerd-linux-x64:0.11.5 AS computerd
 
 FROM node:24-trixie-slim
 
@@ -11,7 +11,7 @@ RUN apt-get update \
 
 COPY --from=docker.io/cloudflare/sandbox:1.0.3 /usr/local/bin/sandbox-shim /usr/local/bin/sandbox-shim
 COPY --from=computerd /usr/local/bin/computerd /usr/local/bin/computerd
-COPY --from=docker.io/cloudflare/cloudflared:2026.10.2 /usr/local/bin/cloudflared /usr/local/bin/cloudflared
+COPY --from=docker.io/cloudflare/cloudflared:2026.12.0 /usr/local/bin/cloudflared /usr/local/bin/cloudflared
 
 RUN printf 'set -g mouse on\nset -g history-limit 50000\n' > /etc/tmux.conf \
     && git config --system core.quotepath false

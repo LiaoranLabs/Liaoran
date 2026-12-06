@@ -27,7 +27,7 @@
   "dependencies": {
     "@ai-sdk/react": "^4.0.166",
     "@babel/runtime": "^7.29.0",
-    "@cloudflare/ai-chat": "^0.12.2",
+    "@cloudflare/ai-chat": "^0.12.3",
     "@expo/dom-webview": "~58.0.2",
     "@expo/metro-runtime": "~58.0.17",
     "@formatjs/intl-locale": "^5.3.10",
@@ -38,7 +38,7 @@
     "@rn-primitives/slot": "^1.4.0",
     "@sqlite.org/sqlite-wasm": "3.53.0-build1",
     "@tanstack/react-query": "^5.100.10",
-    "agents": "^0.33.0",
+    "agents": "^0.34.1",
     "ai": "^7.0.162",
     "class-variance-authority": "^0.7.0",
     "clsx": "^2.1.1",

@@ -1,6 +1,8 @@
 import {
   ContainerBackend,
-  type ContainerHostHolder,
+  type ContainerBackendOptions,
+  type IWorkspaceContainerAPI,
+  type WorkspaceContainerAPI,
 } from "@cloudflare/computer/backends/container";
 import type { BackendHandle } from "@cloudflare/computer";
 import { waitFor } from "./deadline.ts";
@@ -116,7 +118,10 @@ export function withEntrySync(connection: BackendHandle): BackendHandle {
   };
 }
 
-type WorkspaceHost = Awaited<ReturnType<ContainerHostHolder["getWorkspaceContainer"]>> & Partial<Disposable>;
+type WorkspaceHost = Pick<WorkspaceContainerAPI, keyof IWorkspaceContainerAPI> & Partial<Disposable>;
+interface WorkspaceHostHolder {
+  getWorkspaceContainer(): WorkspaceHost | Promise<WorkspaceHost>;
+}
 
 export class ProjectContainerBackend extends ContainerBackend {
   private connection: BackendHandle | undefined;
@@ -125,7 +130,12 @@ export class ProjectContainerBackend extends ContainerBackend {
   private idleTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly signal: AbortSignal;
 
-  constructor(options: ConstructorParameters<typeof ContainerBackend>[0], signal: AbortSignal) {
+  constructor(
+    options: Omit<ContainerBackendOptions, "container"> & {
+      container: () => WorkspaceHostHolder | Promise<WorkspaceHostHolder>;
+    },
+    signal: AbortSignal,
+  ) {
     super({
       ...options,
       container: async () => {
@@ -136,7 +146,7 @@ export class ProjectContainerBackend extends ContainerBackend {
     this.signal = signal;
   }
 
-  private async openHost(holder: ContainerHostHolder) {
+  private async openHost(holder: WorkspaceHostHolder) {
     this.signal.throwIfAborted();
     const host: WorkspaceHost = await holder.getWorkspaceContainer();
     if (this.signal.aborted) {
@@ -144,7 +154,7 @@ export class ProjectContainerBackend extends ContainerBackend {
       this.signal.throwIfAborted();
     }
     this.host = host;
-    return withoutRpcSignals(host, this.signal);
+    return withoutRpcSignals(host, this.signal) as IWorkspaceContainerAPI;
   }
 
   hold() {
