@@ -10,10 +10,7 @@ import {
   type WorkspaceChangeEvent,
 } from "./workspace-files";
 import type { WorkspaceByteRange } from "../lib/workspace-file-stream";
-import {
-  ProjectContainerBackend,
-  signalFreeContainer,
-} from "./sandbox/backend";
+import { ProjectContainerBackend } from "./sandbox/backend";
 import { waitFor } from "./sandbox/deadline";
 import type { SyncProgress, Workspace } from "@cloudflare/computer";
 import { WORKSPACE_ROOT } from "@liaoran/shared/files/workspace-display";
@@ -178,7 +175,7 @@ export class UserWorkspace extends Agent<Env> {
         id: key,
         name: "sandbox",
         instance: SANDBOX_INSTANCE.type,
-        container: () => signalFreeContainer(getUserSandbox(this.env, key), signal),
+        container: () => getUserSandbox(this.env, key),
         workspace: {
           binding: "UserWorkspace",
           id: this.ctx.id.toString(),
@@ -323,19 +320,19 @@ export class UserWorkspace extends Agent<Env> {
 
   async closeSandbox(key: string, cancelPending = false) {
     const session = this.sandboxSessions.get(key);
-    if (cancelPending) {
+    const close = async () => {
+      if (this.sandboxSessions.get(key) !== session) return;
       const backend = this.sandboxBackends.get(key);
+      if (!session && !backend) return;
       session?.abort(new Error(SANDBOX_SYNC_CLOSED_MESSAGE));
       this.sandboxSessions.delete(key);
       this.sandboxBackends.delete(key);
       this._computer = null;
       this._workspace = null;
       await backend?.close();
-      return;
-    }
-    const run = this.sandboxSync.then(async () => {
-      if (!session?.signal.aborted) await this.sandboxBackends.get(key)?.close();
-    });
+    };
+    if (cancelPending) return close();
+    const run = this.sandboxSync.then(close);
     this.sandboxSync = run.catch(() => {});
     return run;
   }

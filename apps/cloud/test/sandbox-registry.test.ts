@@ -3,10 +3,10 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   SANDBOX_IDLE_TTL_MS,
   SANDBOX_MAX_IDLE_MS,
-  deleteSandboxRow,
   getSandboxRow,
   listExpiredSandboxes,
   listSandboxes,
+  removeSandboxRow,
   setSandboxBackup,
   touchSandbox,
 } from "../src/agent/sandbox/registry";
@@ -14,6 +14,7 @@ import type { TenantDb } from "../src/db";
 import { provisionTestUser } from "./user-fixture";
 
 const key = (p: string) => `wb-reg-${p}`;
+const noBucket = { BACKUP_BUCKET: { delete: async () => {} } } as never;
 let db: TenantDb;
 
 beforeEach(async () => {
@@ -34,16 +35,40 @@ describe("sandbox registry (user-DB table)", () => {
 
   it("touch preserves an existing backup handle", async () => {
     await touchSandbox(db, key("keep"));
-    await setSandboxBackup(db, key("keep"), JSON.stringify({ id: "b0" }));
+    await setSandboxBackup(db, (await getSandboxRow(db, key("keep")))!, JSON.stringify({ id: "b0" }));
     await touchSandbox(db, key("keep"));
     const row = await getSandboxRow(db, key("keep"));
     expect(row?.backupJson).toBe(JSON.stringify({ id: "b0" }));
   });
 
+  it("refuses a backup saved for a row that a restart has since replaced", async () => {
+    await touchSandbox(db, key("gen"));
+    const before = (await getSandboxRow(db, key("gen")))!;
+    await removeSandboxRow(noBucket, db, key("gen"));
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await touchSandbox(db, key("gen"));
+    expect(await setSandboxBackup(db, before, JSON.stringify({ id: "old" }))).toBe(false);
+    const row = (await getSandboxRow(db, key("gen")))!;
+    expect(row.backupJson).toBeNull();
+    expect(await setSandboxBackup(db, row, JSON.stringify({ id: "new" }))).toBe(true);
+  });
+
+  it("removes a row with its backup so a late save for it is refused", async () => {
+    const deletes: string[] = [];
+    const env = { BACKUP_BUCKET: { delete: async (keys: string | string[]) => { deletes.push(...[keys].flat()); } } } as never;
+    await touchSandbox(db, key("gone"));
+    const before = (await getSandboxRow(db, key("gone")))!;
+    await setSandboxBackup(db, before, JSON.stringify({ id: "11111111-1111-4111-8111-111111111112" }));
+    await removeSandboxRow(env, db, key("gone"));
+    expect(await getSandboxRow(db, key("gone"))).toBeNull();
+    expect(deletes.length).toBeGreaterThan(0);
+    expect(await setSandboxBackup(db, before, JSON.stringify({ id: "late" }))).toBe(false);
+  });
+
   it("lists idle rows as expired — unless they hold a snapshot", async () => {
     await touchSandbox(db, key("idle"));
     await touchSandbox(db, key("snapped"));
-    await setSandboxBackup(db, key("snapped"), JSON.stringify({ id: "b1" }));
+    await setSandboxBackup(db, (await getSandboxRow(db, key("snapped")))!, JSON.stringify({ id: "b1" }));
     const future = new Date(Date.now() + SANDBOX_IDLE_TTL_MS + 1000);
     const keys = (await listExpiredSandboxes(db, future)).map(
       (r) => r.sandboxKey,
@@ -62,7 +87,7 @@ describe("sandbox registry (user-DB table)", () => {
 
   it("delete removes the row", async () => {
     await touchSandbox(db, key("del"));
-    await deleteSandboxRow(db, key("del"));
+    await removeSandboxRow(noBucket, db, key("del"));
     expect(await getSandboxRow(db, key("del"))).toBeNull();
   });
 });
@@ -77,7 +102,7 @@ describe("sandbox registry tenant-scoped upserts", () => {
     expect(original).toMatchObject({ sandboxKey, backupJson: null });
 
     await touchSandbox(second.db, sandboxKey);
-    await setSandboxBackup(second.db, sandboxKey, "second");
+    await setSandboxBackup(second.db, (await getSandboxRow(second.db, sandboxKey))!, "second");
     await touchSandbox(first.db, sandboxKey);
 
     const updated = await getSandboxRow(first.db, sandboxKey);

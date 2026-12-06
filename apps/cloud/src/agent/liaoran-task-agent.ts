@@ -83,7 +83,9 @@ import { snapshotSandbox } from "./sandbox/snapshot";
 import {
   agentSandboxEnabled,
   createSandboxToolDeps,
+  getSandboxCommandJob,
 } from "./sandbox/tool-deps";
+import { commandJobOutcome, commandJobPending } from "./sandbox/command-job";
 import {
   planGateRunPolicy,
   quietScheduledAutomationForMessage,
@@ -173,6 +175,13 @@ const META_KEY = "meta";
 const TURN_POSTED_COMMENTS_KEY = "turn-posted-comments";
 
 const DISPATCH_TURN_PREFIX = "dispatch-turn:";
+const SANDBOX_JOB_WAIT_PREFIX = "sandbox-job-wait:";
+
+interface SandboxJobWait {
+  scheduleId: string;
+  dispatchTurn: boolean;
+  cancelRequested?: boolean;
+}
 
 interface TurnPostedCommentsState {
   agentTaskId: string;
@@ -743,6 +752,8 @@ export class LiaoranTaskAgent extends Think<Env> {
       `${meta.startedAt}:${turnOrdinal}`,
     );
     this.turnUserMessageId = userMessageId;
+    const sandboxWaitKey = `${SANDBOX_JOB_WAIT_PREFIX}${userMessageId}`;
+    await this.ctx.storage.delete(sandboxWaitKey);
 
     const dispatchTurn =
       (meta.scheduledAutomation === true ||
@@ -871,7 +882,9 @@ export class LiaoranTaskAgent extends Think<Env> {
     }
     const mcpToolNames = Object.keys(mcpToolSet);
 
-    const allowedCloudTools = baseAllowedTools ?? [...CLOUD_TOOL_NAMES];
+    const allowedCloudTools = baseAllowedTools
+      ? [...baseAllowedTools, ...(sandboxAllowed ? ["sandbox_job"] : [])]
+      : [...CLOUD_TOOL_NAMES];
     const scheduledAutomation = this.turnAnyScheduledAutomation;
     const completion = scheduledRunCompletion(scheduledAutomation);
     const scheduledOutputTools = scheduledAutomation
@@ -955,6 +968,10 @@ export class LiaoranTaskAgent extends Think<Env> {
                 db,
                 userId: meta.userId,
                 projectDir: sandboxDir,
+                commandJobs: {
+                  agentTaskId: meta.agentTaskId,
+                  watch: (id) => this.watchSandboxJob(id, dispatchTurn),
+                },
               }),
             }
           : sandboxAllowed
@@ -1231,6 +1248,15 @@ export class LiaoranTaskAgent extends Think<Env> {
     this.cancelAllChats();
     let drainError: unknown;
     try {
+      await this.cancelSandboxJobs();
+    } catch (error) {
+      drainError = error;
+      log.warn("LiaoranTaskAgent", "abort: sandbox job cleanup failed", {
+        agentTaskId: this.name,
+        error: errorMessage(error),
+      });
+    }
+    try {
       const queued = await this.listSubmissions({
         status: ["pending", "running"],
       });
@@ -1242,9 +1268,9 @@ export class LiaoranTaskAgent extends Think<Env> {
           ),
         ),
       );
-      drainError = failures.find((failure) => failure !== undefined);
+      drainError ??= failures.find((failure) => failure !== undefined);
     } catch (err) {
-      drainError = err;
+      drainError ??= err;
       log.warn("LiaoranTaskAgent", "abort: submission drain failed", {
         agentTaskId: this.name,
         error: err instanceof Error ? err.message : String(err),
@@ -1255,6 +1281,83 @@ export class LiaoranTaskAgent extends Think<Env> {
     if (drainError && options.retryCleanup) throw drainError;
     log.info("LiaoranTaskAgent", "abort", { agentTaskId: this.name });
     return { aborted: true };
+  }
+
+  private async watchSandboxJob(id: string, dispatchTurn: boolean) {
+    const schedule = await this.scheduleEvery(5, "resumeSandboxJob", id);
+    await this.ctx.storage.put(`${SANDBOX_JOB_WAIT_PREFIX}${id}`, {
+      scheduleId: schedule.id,
+      dispatchTurn,
+    } satisfies SandboxJobWait);
+  }
+
+  async resumeSandboxJob(id: string, schedule: { id: string }) {
+    const key = `${SANDBOX_JOB_WAIT_PREFIX}${id}`;
+    const [wait, meta] = await Promise.all([
+      this.ctx.storage.get<SandboxJobWait>(key),
+      this.ctx.storage.get<TaskMeta>(META_KEY),
+    ]);
+    if (!wait || !meta) {
+      await this.cancelSchedule(schedule.id);
+      return;
+    }
+    const db = await this.getRunDb(meta);
+    const run = await agentTaskService.getAgentTask(db, meta.agentTaskId);
+    if (wait.cancelRequested || run?.status !== "running") {
+      await this.cancelSandboxJobs();
+      return;
+    }
+
+    const job = await getSandboxCommandJob(this.env, meta.userId, meta.agentTaskId, id);
+    if (job && commandJobPending(job)) return;
+    if (wait.dispatchTurn) await this.ctx.storage.put(`${DISPATCH_TURN_PREFIX}${id}`, true);
+    const current = await this.ctx.storage.get<SandboxJobWait>(key);
+    if (!current || current.cancelRequested) return;
+    const outcome = commandJobOutcome(job);
+    const notice = !job
+      ? `Sandbox job ${id} is no longer available. Continue the original task. Treat the command outcome as unknown.`
+      : outcome
+        ? `Sandbox job ${id} finished (status ${outcome.status}, exit code ${outcome.exitCode ?? "unknown"}). Read its result with sandbox_job and continue the original task.`
+        : `Sandbox job ${id} ended and its outcome is unknown. Read its result with sandbox_job and continue the original task.`;
+    await this.submitMessages([{
+      id,
+      role: "user",
+      metadata: { ...BRIEF_MESSAGE_METADATA, notice: true },
+      parts: [{
+        type: "text",
+        text: job?.stoppedByUser === true
+          ? `${notice} The user requested that this command stop. Leave it stopped until the user asks to run it again.`
+          : notice,
+      }],
+    }], { idempotencyKey: `sandbox-job:${id}` });
+    await this.cancelSchedule(schedule.id);
+    this.ctx.waitUntil(broadcastToUser(this.env.UserData, meta.userId, {
+      type: "sandbox.exec.done",
+      agentTaskId: meta.agentTaskId,
+      exitCode: outcome?.exitCode ?? null,
+    }));
+  }
+
+  private cancelSandboxJobsSoon(after: "abort" | "error") {
+    this.ctx.waitUntil(this.cancelSandboxJobs().catch((error) =>
+      log.warn("LiaoranTaskAgent", `sandbox job cleanup after ${after} failed`, { error: errorMessage(error) }),
+    ));
+  }
+
+  private async cancelSandboxJobs() {
+    const jobs = await this.ctx.storage.list<SandboxJobWait>({ prefix: SANDBOX_JOB_WAIT_PREFIX });
+    if (jobs.size === 0) return;
+    const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
+    await this.ctx.storage.put(Object.fromEntries(
+      [...jobs].map(([key, wait]) => [key, { ...wait, cancelRequested: true }]),
+    ));
+    await Promise.all([...jobs].map(async ([key, wait]) => {
+      if (meta) {
+        await getSandboxCommandJob(this.env, meta.userId, meta.agentTaskId, key.slice(SANDBOX_JOB_WAIT_PREFIX.length), true);
+      }
+      await this.ctx.storage.delete(key);
+      await this.cancelSchedule(wait.scheduleId);
+    }));
   }
 
   protected override async onChatRecovery(
@@ -1521,6 +1624,7 @@ export class LiaoranTaskAgent extends Think<Env> {
     log.info("LiaoranTaskAgent", "wipe", {
       agentTaskId: this.name,
     });
+    await this.cancelSandboxJobs();
     await this.releaseSubAgents("all");
 
     await this.schedule(
@@ -1668,6 +1772,8 @@ export class LiaoranTaskAgent extends Think<Env> {
     const quietScheduledAutomation = this.turnQuietScheduledAutomation;
 
     this.ctx.waitUntil(this.releaseSubAgents("terminal"));
+
+    if ((await this.ctx.storage.list({ prefix: SANDBOX_JOB_WAIT_PREFIX, limit: 1 })).size > 0) return;
 
     this.ctx.waitUntil(this.snapshotWorkbench(db, meta));
 
@@ -1856,6 +1962,7 @@ export class LiaoranTaskAgent extends Think<Env> {
 
     if (result.status === "aborted") {
       await this.releaseSubAgents("live");
+      this.cancelSandboxJobsSoon("abort");
 
       this.ctx.waitUntil(this.snapshotWorkbench(db, meta));
       return;
@@ -1863,6 +1970,7 @@ export class LiaoranTaskAgent extends Think<Env> {
 
     if (result.status === "error") {
       await this.releaseSubAgents("live");
+      this.cancelSandboxJobsSoon("error");
       this.ctx.waitUntil(this.snapshotWorkbench(db, meta));
       const failed = await agentTaskService.failAgentTask(
         db,

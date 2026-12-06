@@ -9,11 +9,7 @@ import {
   isSandboxStopping,
   sandboxKeyForUser,
 } from "./provision";
-import {
-  getSandboxRow,
-  setSandboxBackup,
-  touchSandboxThrottled,
-} from "./registry";
+import { touchSandboxThrottled } from "./registry";
 
 export { agentSandboxEnabled };
 
@@ -30,16 +26,8 @@ export async function ensureWorkbenchReady(
   const sandboxKey = await sandboxKeyForUser(input.userId);
   const sandbox = getUserSandbox(input.env, sandboxKey);
 
-  const [row] = await Promise.all([
-    getSandboxRow(input.db, sandboxKey),
-    touchSandboxThrottled(input.db, sandboxKey),
-  ]);
-  const { staleBackup } = await sandbox.prepareWorkspace(
-    { userId: input.userId, sandboxKey },
-    row?.backupJson ? JSON.parse(row.backupJson) : null,
-  );
-  if (staleBackup && row?.backupJson)
-    await setSandboxBackup(input.db, sandboxKey, null, row.backupJson).catch(() => {});
+  await touchSandboxThrottled(input.db, sandboxKey);
+  await sandbox.prepareWorkspace({ userId: input.userId, sandboxKey });
   return sandbox;
 }
 
@@ -60,7 +48,10 @@ function describeProvisionFailure(e: unknown): Error {
 }
 
 export function createSandboxToolDeps(
-  input: SandboxToolDepsInput & { projectDir: string },
+  input: SandboxToolDepsInput & {
+    projectDir: string;
+    commandJobs: { agentTaskId: string; watch: (id: string) => Promise<void> };
+  },
 ): SandboxExecDeps {
   let readyPromise: Promise<DurableObjectStub<Sandbox>> | null = null;
   const ready = () => {
@@ -70,6 +61,7 @@ export function createSandboxToolDeps(
     });
     return readyPromise;
   };
+  const jobs = input.commandJobs;
 
   return {
     getExec: async () => {
@@ -78,17 +70,38 @@ export function createSandboxToolDeps(
         execStream: (command, options) =>
           sandbox.execStream(command, {
             ...options,
-            cwd: options?.cwd ?? input.projectDir,
+            cwd: options.cwd ?? input.projectDir,
           }),
       };
     },
     getPreviewUrl: async (port) => (await ready()).openTunnel(port),
-    startServer: async ({ command, cwd, port, readyTimeoutMs }) =>
+    jobs: {
+      get: (id, cancel) => getSandboxCommandJob(
+        input.env, input.userId, jobs.agentTaskId, id, cancel,
+      ),
+      list: async () => getUserSandbox(
+        input.env, await sandboxKeyForUser(input.userId),
+      ).listSandboxCommandJobs(jobs.agentTaskId),
+      watch: jobs.watch,
+    },
+    startServer: async ({ agentTaskId, command, cwd, port, readyTimeoutMs }) =>
       (await ready()).startServer({
+        agentTaskId,
         command,
         cwd: cwd ?? input.projectDir,
         port,
         readyTimeoutMs,
       }),
   };
+}
+
+export async function getSandboxCommandJob(
+  env: Pick<Env, "Sandbox">,
+  tenantId: string,
+  agentTaskId: string,
+  id: string,
+  cancel?: boolean,
+) {
+  const sandbox = getUserSandbox(env, await sandboxKeyForUser(tenantId));
+  return sandbox.sandboxCommandJob(agentTaskId, id, cancel);
 }

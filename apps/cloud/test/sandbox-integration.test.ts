@@ -19,8 +19,24 @@ import {
 import { provisionTestUser } from "./user-fixture";
 import { setUserEntitlementPlanOverride } from "../src/lib/billing/entitlements";
 import { readExecEvents } from "../src/agent/sandbox/exec";
+import type { SandboxCommandJob } from "../src/agent/sandbox/command-job";
 
 const enabled = !!process.env.RUN_SANDBOX_IT;
+
+async function runToCompletion(
+  sandbox: ReturnType<typeof getUserSandbox>,
+  command: string,
+  cwd?: string,
+) {
+  const stream = await sandbox.execStream(command, {
+    cwd,
+    job: { id: crypto.randomUUID(), agentTaskId: "integration", waitMs: 60_000 },
+  });
+  let job: SandboxCommandJob | undefined;
+  for await (const event of readExecEvents(stream, new AbortController().signal))
+    if (event.type === "job") job = event.job;
+  return job;
+}
 
 describe.skipIf(!enabled)("sandbox container integration", () => {
   let id: string;
@@ -31,40 +47,22 @@ describe.skipIf(!enabled)("sandbox container integration", () => {
     ({ userId } = await provisionTestUser("Container workspace"));
     await setUserEntitlementPlanOverride(env.HYPERDRIVE, userId, "max");
     id = await sandboxKeyForUser(userId);
-    await getUserSandbox(env, id).prepareWorkspace(
-      { userId, sandboxKey: id },
-      null,
-    );
+    await getUserSandbox(env, id).prepareWorkspace({ userId, sandboxKey: id });
   });
 
   it("execs a command and streams stdout to completion", async () => {
     const sandbox = getUserSandbox(env, id);
-    const stream = await sandbox.execStream("echo hi", { cwd: "/workspace" });
-    let stdout = "";
-    let exitCode: number | null = null;
-    for await (const event of readExecEvents(
-      stream,
-      new AbortController().signal,
-    )) {
-      if (event.type === "stdout") stdout += event.data;
-      if (event.type === "complete") exitCode = event.exitCode;
-    }
-    expect(stdout.trim()).toBe("hi");
-    expect(exitCode).toBe(0);
+    const job = await runToCompletion(sandbox, "echo hi", "/workspace");
+    expect(job?.stdout.trim()).toBe("hi");
+    expect(job?.exitCode).toBe(0);
   });
 
   it("shares uploads and generated files with container commands", async () => {
     const sandbox = getUserSandbox(env, id);
     const workspace = await getAgentByName(env.UserWorkspace, userId);
     await workspace.writeFile(`${projectDir}/input.txt`, "shared input");
-    const stream = await sandbox.execStream("cat input.txt > output.txt");
-    for await (const event of readExecEvents(
-      stream,
-      new AbortController().signal,
-    )) {
-      if (event.type === "error") throw new Error(event.error);
-      if (event.type === "complete") expect(event.exitCode).toBe(0);
-    }
+    const job = await runToCompletion(sandbox, "cat input.txt > output.txt", projectDir);
+    expect(job).toMatchObject({ status: "completed", exitCode: 0 });
     expect(await workspace.readFile(`${projectDir}/output.txt`)).toBe(
       "shared input",
     );

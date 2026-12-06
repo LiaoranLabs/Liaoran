@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { z } from "zod";
 import { sweepUserSandboxes } from "../agent/sandbox/gc";
 import {
   destroySandbox,
@@ -9,7 +10,7 @@ import {
   sandboxKeyForUser,
   sandboxRunState,
 } from "../agent/sandbox/provision";
-import { dropBackup, getSandboxRow } from "../agent/sandbox/registry";
+import { getSandboxRow } from "../agent/sandbox/registry";
 import { snapshotSandbox } from "../agent/sandbox/snapshot";
 import { ensureWorkbenchReady } from "../agent/sandbox/tool-deps";
 import type { TenantDb } from "../db";
@@ -42,12 +43,21 @@ function sandboxStopping(c: RouteCtx) {
   );
 }
 
-function route(handler: SandboxHandler, opts: { revives: boolean }) {
+function jobIdParam(c: RouteCtx) {
+  const parsed = z.uuid().safeParse(c.req.param("jobId"));
+  return parsed.success ? parsed.data : null;
+}
+
+function jobNotFound(c: RouteCtx) {
+  return c.json({ error: "Sandbox job not found" }, 404);
+}
+
+function route(handler: SandboxHandler, opts: { revives: boolean; writable?: boolean }) {
   return (c: RouteCtx) =>
     withAuthedTenantDb(c, async (user, db, space) => {
       try {
+        if (opts.revives || opts.writable) assertTenantWritable(space);
         if (opts.revives) {
-          assertTenantWritable(space);
           await assertCanUseBillingFeature({
             env: c.env,
             postgres: c.env.HYPERDRIVE,
@@ -90,6 +100,44 @@ sandboxRouter.get(
   ),
 );
 
+sandboxRouter.get(
+  "/jobs",
+  route(
+    async (c, _user, _db, sandboxKey) => {
+      c.header("Cache-Control", "no-store");
+      return c.json(await getUserSandbox(c.env, sandboxKey).listSandboxCommandJobs());
+    },
+    { revives: false, writable: true },
+  ),
+);
+
+sandboxRouter.get(
+  "/jobs/:jobId",
+  route(
+    async (c, _user, _db, sandboxKey) => {
+      const jobId = jobIdParam(c);
+      const output = jobId && await getUserSandbox(c.env, sandboxKey).sandboxCommandJobOutput(jobId);
+      if (!output) return jobNotFound(c);
+      c.header("Cache-Control", "no-store");
+      return c.json(output);
+    },
+    { revives: false, writable: true },
+  ),
+);
+
+sandboxRouter.post(
+  "/jobs/:jobId/stop",
+  route(
+    async (c, _user, _db, sandboxKey) => {
+      const jobId = jobIdParam(c);
+      const job = jobId && await getUserSandbox(c.env, sandboxKey).stopSandboxCommandJob(jobId);
+      if (!job) return jobNotFound(c);
+      return c.json(job, job.status === "stopping" ? 202 : 200);
+    },
+    { revives: false },
+  ),
+);
+
 sandboxRouter.post(
   "/stop",
   route(
@@ -113,8 +161,7 @@ sandboxRouter.post(
     async (c, user, db, sandboxKey) => {
       if ((await sandboxRunState(c.env, sandboxKey)) === "stopping")
         return sandboxStopping(c);
-      await dropBackup(c.env, db, sandboxKey);
-      await destroySandbox(c.env, db, sandboxKey);
+      await destroySandbox(c.env, sandboxKey);
       await ready(c, user, db);
       return c.json({ ok: true });
     },

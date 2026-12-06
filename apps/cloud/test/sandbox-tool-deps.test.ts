@@ -1,45 +1,25 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const fake = {
-  prepared: { staleBackup: false },
   prepareError: null as Error | null,
-  backups: [] as unknown[],
-  rows: new Map<string, { backupJson: string | null }>(),
+  prepared: [] as unknown[],
 };
 vi.mock("../src/agent/sandbox/provision", () => ({
   sandboxKeyForUser: async (userId: string) => userId,
   getUserSandbox: () => ({
-    prepareWorkspace: async (_config: unknown, backup: unknown) => {
-      fake.backups.push(backup);
+    prepareWorkspace: async (config: unknown) => {
+      fake.prepared.push(config);
       if (fake.prepareError) throw fake.prepareError;
-      return fake.prepared;
     },
   }),
 }));
 
 vi.mock("../src/agent/sandbox/registry", () => ({
-  getSandboxRow: async (_db: unknown, key: string) =>
-    fake.rows.get(key) ?? null,
-  setSandboxBackup: async (
-    _db: unknown,
-    key: string,
-    backupJson: string | null,
-  ) => {
-    fake.rows.set(key, { backupJson });
-  },
-  touchSandbox: async (_db: unknown, sandboxKey: string) => {
-    fake.rows.set(sandboxKey, { backupJson: null });
-  },
   touchSandboxThrottled: async () => {},
   deleteBackupObjects: async () => {},
 }));
 vi.mock("../src/lib/broadcast", () => ({ broadcastToUser: async () => {} }));
 
-import {
-  getSandboxRow,
-  setSandboxBackup,
-  touchSandbox,
-} from "../src/agent/sandbox/registry";
 import {
   agentSandboxEnabled,
   createSandboxToolDeps,
@@ -82,6 +62,7 @@ describe("restoreBackup", () => {
     archive = async () => {},
   ) =>
     restoreBackup(
+      {} as never,
       { restore: archive } as never,
       { get: async () => meta && { json: async () => meta } } as never,
       record,
@@ -120,19 +101,45 @@ describe("restoreBackup", () => {
       }),
     ).rejects.not.toBeInstanceOf(BackupGoneError);
   });
+
+  it("restores to a fresh sibling before replacing a dependency directory from an image", async () => {
+    const exdev = Object.assign(new Error("Cross-device link"), { code: "EXDEV", path: backup.dir });
+    const damaged = Object.assign(new Error("Backup integrity check failed"), { code: "BACKUP_INTEGRITY" });
+    const archive = vi.fn()
+      .mockRejectedValueOnce(exdev)
+      .mockRejectedValueOnce(damaged)
+      .mockRejectedValueOnce(exdev)
+      .mockResolvedValueOnce(undefined);
+    const exec = vi.fn(async () => ({
+      output: async () => ({ exitCode: 0, stdout: new Uint8Array() }),
+    }));
+    const expiresAt = Date.now() + 3_600_000;
+    const signal = new AbortController().signal;
+    const restoreFromImage = () => restoreBackup(
+      { exec } as never,
+      { restore: archive } as never,
+      { get: async () => ({ json: async () => ({ expiresAt }) }) } as never,
+      backup,
+      signal,
+    );
+
+    await expect(restoreFromImage()).rejects.toBe(damaged);
+    expect(exec).not.toHaveBeenCalled();
+
+    await expect(restoreFromImage()).resolves.toEqual({ ...backup, expiresAt });
+    expect(archive).toHaveBeenNthCalledWith(3, backup, { dir: undefined, signal });
+    const dir = archive.mock.calls[3][1].dir;
+    expect(dir).toMatch(/^\/var\/lib\/liaoran\/local\.restore-[a-f0-9-]+$/);
+    expect(archive.mock.calls[1][1].dir).not.toBe(dir);
+    expect(exec).toHaveBeenCalledOnce();
+    expect(exec).toHaveBeenCalledWith(["python3", "-c", expect.any(String), dir, backup.dir], { signal });
+  });
 });
 
-describe("ensureWorkbenchReady restore branches", () => {
-  const backupJson = JSON.stringify({
-    id: "b",
-    dir: "/var/lib/liaoran/local",
-  });
-  let db: TenantDb;
-  beforeEach(async () => {
-    db = {} as TenantDb;
-    fake.rows.clear();
-    fake.backups = [];
-    fake.prepared = { staleBackup: false };
+describe("ensureWorkbenchReady", () => {
+  const db = {} as TenantDb;
+  beforeEach(() => {
+    fake.prepared = [];
     fake.prepareError = null;
   });
 
@@ -148,40 +155,20 @@ describe("ensureWorkbenchReady restore branches", () => {
     };
   }
 
-  async function seed(key: string) {
-    await touchSandbox(db, key);
-    await setSandboxBackup(db, key, backupJson);
-  }
-
-  it("passes the stored backup and clears it when the sandbox reports it stale", async () => {
-    const key = "wb-ready-dead";
-    await seed(key);
-    fake.prepared = { staleBackup: true };
-    await ensureWorkbenchReady(input(key));
-    expect(fake.backups).toEqual([JSON.parse(backupJson)]);
-    expect((await getSandboxRow(db, key))?.backupJson).toBeNull();
-  });
-
-  it("keeps the backup and fails when the restore fails transiently", async () => {
-    const key = "wb-ready-flake";
-    await seed(key);
+  it("prepares the user's own sandbox and passes a failed start on", async () => {
+    await ensureWorkbenchReady(input("wb-ready"));
+    expect(fake.prepared).toEqual([{ userId: "wb-ready", sandboxKey: "wb-ready" }]);
     fake.prepareError = new Error("network flake");
-    await expect(ensureWorkbenchReady(input(key))).rejects.toThrow(
-      /network flake/,
-    );
-    expect((await getSandboxRow(db, key))?.backupJson).toBe(backupJson);
-  });
-
-  it("keeps the backup when the sandbox does not report it stale", async () => {
-    const key = "wb-ready-kept";
-    await seed(key);
-    await ensureWorkbenchReady(input(key));
-    expect((await getSandboxRow(db, key))?.backupJson).toBe(backupJson);
+    await expect(ensureWorkbenchReady(input("wb-ready"))).rejects.toThrow(/network flake/);
   });
 
   it("preserves a credit block instead of describing it as a capacity failure", async () => {
     fake.prepareError = new Error("AI credit quota exhausted");
-    const deps = createSandboxToolDeps({ ...input("wb-blocked"), projectDir: "/workspace" });
+    const deps = createSandboxToolDeps({
+      ...input("wb-blocked"),
+      projectDir: "/workspace",
+      commandJobs: { agentTaskId: "run-1", watch: async () => {} },
+    });
     await expect(deps.getExec()).rejects.toMatchObject({ code: "ai_credits_exhausted" });
   });
 });

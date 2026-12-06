@@ -7,7 +7,8 @@ const load = createTestSourceLoader(fileURLToPath(new URL("../../..", import.met
 const never = () => new Promise(() => {});
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 
-function fixture(t, { backup, sync, settle, destroy, openTerminal, cold } = {}) {
+function fixture(t, { backup, sync, settle, destroy, openTerminal, cold, restore } = {}) {
+  class BackupGoneError extends Error {}
   let now = Date.now();
   const deadlines = [];
   t.mock.method(Date, "now", () => now);
@@ -31,6 +32,8 @@ function fixture(t, { backup, sync, settle, destroy, openTerminal, cold } = {}) 
   const stored = new Map();
   const destroyed = Promise.withResolvers();
   const deleted = [];
+  const restored = [];
+  const removedWhile = [];
   const { Sandbox } = load("cloud/src/agent/sandbox/do.ts", {
     "@cloudflare/sandbox": {},
     "@cloudflare/computer/backends/container": {
@@ -55,17 +58,33 @@ function fixture(t, { backup, sync, settle, destroy, openTerminal, cold } = {}) 
     "./terminal": { openTerminal },
     "./registry": {
       getSandboxRow: async () => ({ backupJson }),
-      setSandboxBackup: async (_db, _key, next, previous) => {
-        if (backupJson !== previous) return false;
+      setSandboxBackup: async (_db, row, next) => {
+        if (backupJson !== row.backupJson) return false;
         backupJson = next;
         return true;
       },
       deleteBackupObjects: async (_env, value) => deleted.push(JSON.parse(value).id),
+      removeSandboxRow: async () => {
+        removedWhile.push(sandbox.runState());
+        if (backupJson) deleted.push(JSON.parse(backupJson).id);
+        backupJson = null;
+      },
+    },
+    "./backups": {
+      BackupGoneError,
+      restoreBackup: async (_container, _backups, _bucket, backup) => {
+        restore?.(BackupGoneError);
+        restored.push(backup.id);
+      },
+      saveBackup: async () => ({ id: "new" }),
     },
   });
   const sandbox = Object.assign(Object.create(Sandbox.prototype), {
     config: { userId: "user", sandboxKey: "sandbox" },
     ctx: { waitUntil() {}, storage: {
+      get: async (key) => Array.isArray(key)
+        ? new Map(key.filter((item) => stored.has(item)).map((item) => [item, stored.get(item)]))
+        : stored.get(key),
       put: async (key, value) => { stored.set(key, value); },
       delete: async (key) => { stored.delete(key); },
       getAlarm: async () => alarm,
@@ -75,6 +94,7 @@ function fixture(t, { backup, sync, settle, destroy, openTerminal, cold } = {}) 
     env: {},
     starting: new Map(),
     life: new AbortController(),
+    workspaceLife: new AbortController(),
     stopping: null,
     usage: { close: settle ?? (async () => {}) },
     workspaceOwner: async () => ({
@@ -105,7 +125,7 @@ function fixture(t, { backup, sync, settle, destroy, openTerminal, cold } = {}) 
     monitor: async () => {},
     snapshotContainer: async ({ name }) => ({ id: `snapshot-${stored.size}`, size: 1, name }),
   } });
-  return { sandbox, advance, events, deleted, destroyed: destroyed.promise, backup: () => JSON.parse(backupJson).id, alarm: () => alarm, stored };
+  return { sandbox, advance, events, deleted, destroyed: destroyed.promise, restored, removedWhile, backup: () => backupJson && JSON.parse(backupJson).id, alarm: () => alarm, stored };
 }
 
 test("a stalled startup disconnects the old sync and a new preparation can finish", async (t) => {
@@ -121,14 +141,14 @@ test("a stalled startup disconnects the old sync and a new preparation can finis
       }
     },
   });
-  const launch = f.sandbox.prepareWorkspace(f.sandbox.config, null);
+  const launch = f.sandbox.prepareWorkspace(f.sandbox.config);
   const rejected = assert.rejects(launch, /Sandbox workspace is not ready/);
   await syncing.promise;
   t.mock.timers.tick(90_000);
   await rejected;
   assert.deepEqual(f.events, ["starting", "cancel sync", "running"]);
   assert.equal(f.backup(), "saved");
-  assert.deepEqual(await f.sandbox.prepareWorkspace(f.sandbox.config, null), { staleBackup: false });
+  await f.sandbox.prepareWorkspace(f.sandbox.config);
   assert.equal(attempts, 2);
 });
 
@@ -139,7 +159,7 @@ test("a stalled start keeps its container metered so the next attempt resumes", 
   const samples = [];
   f.sandbox.sampleUsage = async (...args) => { samples.push(args); };
   f.sandbox.isWorkspaceReady = async () => false;
-  const rejected = assert.rejects(f.sandbox.prepareWorkspace(f.sandbox.config, null), /Sandbox workspace is not ready/);
+  const rejected = assert.rejects(f.sandbox.prepareWorkspace(f.sandbox.config), /Sandbox workspace is not ready/);
   await syncing.promise;
   assert.equal(f.sandbox.runState(), "starting");
   const startedAt = Date.now();
@@ -160,20 +180,20 @@ test("a long sync that keeps reporting progress is not cut off", async (t) => {
       }
     },
   });
-  assert.deepEqual(await f.sandbox.prepareWorkspace(f.sandbox.config, null), { staleBackup: false });
+  await f.sandbox.prepareWorkspace(f.sandbox.config);
   assert.deepEqual(f.events, []);
 });
 
 test("preparing a running, ready sandbox does not wait for a file sync", async (t) => {
   const f = fixture(t, { sync: () => assert.fail("A ready sandbox must not sync to be prepared") });
-  assert.deepEqual(await f.sandbox.prepareWorkspace(f.sandbox.config, null), { staleBackup: false });
+  await f.sandbox.prepareWorkspace(f.sandbox.config);
   assert.deepEqual(f.events, []);
 });
 
 test("a sync cancelled by another caller reports not ready and keeps the container", async (t) => {
   const f = fixture(t, { cold: true, sync: async () => { throw new Error("Sandbox workspace connection was closed"); } });
-  await assert.rejects(f.sandbox.prepareWorkspace(f.sandbox.config, null), /Sandbox workspace is not ready/);
-  await assert.rejects(f.sandbox.createBackup({ ttl: 1 }), /Sandbox workspace is not ready/);
+  await assert.rejects(f.sandbox.prepareWorkspace(f.sandbox.config), /Sandbox workspace is not ready/);
+  assert.equal(await f.sandbox.createBackup({ ttl: 1 }), null);
   await flush();
   assert.deepEqual(f.events, ["starting", "running"]);
   assert.equal(f.sandbox.runState(), "running");
@@ -191,23 +211,25 @@ test("a stop during startup ends the attempt and a later start succeeds", async 
       }
     },
   });
-  const interrupted = assert.rejects(f.sandbox.prepareWorkspace(f.sandbox.config, null), /Sandbox is stopping/);
+  const interrupted = assert.rejects(f.sandbox.prepareWorkspace(f.sandbox.config), /Sandbox is stopping/);
   await syncing.promise;
   const stopping = f.sandbox.stop();
-  await assert.rejects(f.sandbox.prepareWorkspace(f.sandbox.config, null), /Sandbox is stopping/);
+  await assert.rejects(f.sandbox.prepareWorkspace(f.sandbox.config), /Sandbox is stopping/);
   await interrupted;
   await stopping;
-  assert.deepEqual(await f.sandbox.prepareWorkspace(f.sandbox.config, null), { staleBackup: false });
+  await f.sandbox.prepareWorkspace(f.sandbox.config);
   assert.deepEqual(f.events.slice(-2), ["starting", "running"]);
 });
 
 test("an open terminal clears its handshake deadline and reuses the prepared workspace", async (t) => {
   let terminalSignal;
+  let terminalLifetime;
   const f = fixture(t, {
     sync: () => assert.fail("The terminal must use the prepared workspace"),
     openTerminal: async (_container, _request, options) => {
       options.beforeOpen();
       terminalSignal = options.signal;
+      terminalLifetime = options.lifetime;
       return new Response("terminal opened");
     },
   });
@@ -221,6 +243,8 @@ test("an open terminal clears its handshake deadline and reuses the prepared wor
   assert.equal(terminalSignal.aborted, false);
   assert.equal(schedule.mock.callCount(), 1);
   assert.equal(clear.mock.calls[0].arguments[0], schedule.mock.calls[0].result);
+  await f.sandbox.destroy(true);
+  assert.equal(terminalLifetime.aborted, true);
 });
 
 test("normal shutdown saves workspace files before replacing the dependency snapshot", async (t) => {
@@ -240,8 +264,72 @@ test("a stop keeps a container snapshot and a restart discards it", async (t) =>
   const f = fixture(t);
   await f.sandbox.stop();
   assert.deepEqual([...f.stored.values()], [{ id: "snapshot-0", size: 1, name: "workspace" }]);
-  await f.sandbox.destroy();
+  await f.sandbox.restart();
   assert.equal(f.stored.size, 0);
+});
+
+test("a start forgets a backup whose archive is gone and keeps one that failed to restore", async (t) => {
+  const signal = new AbortController().signal;
+  const flaky = fixture(t, { restore: () => { throw new Error("network flake"); } });
+  await assert.rejects(flaky.sandbox.restore(flaky.sandbox.config, signal), /network flake/);
+  assert.equal(flaky.backup(), "saved");
+  const gone = fixture(t, { restore: (Gone) => { throw new Gone(); } });
+  await gone.sandbox.restore(gone.sandbox.config, signal);
+  assert.equal(gone.backup(), null);
+});
+
+test("a restart waits for a stop in progress, removes the backup it saved and blocks starts meanwhile", async (t) => {
+  const saving = Promise.withResolvers();
+  const f = fixture(t, { backup: async () => { await saving.promise; return { id: "new" }; } });
+  const signal = new AbortController().signal;
+  await f.sandbox.restore(f.sandbox.config, signal);
+  assert.deepEqual(f.restored, ["saved"]);
+
+  const stop = f.sandbox.stop();
+  const restart = f.sandbox.restart();
+  assert.equal(f.sandbox.restart(), restart);
+  assert.equal(f.sandbox.runState(), "stopping");
+  await assert.rejects(f.sandbox.prepareWorkspace(f.sandbox.config), /Sandbox is stopping/);
+  assert.equal(await f.sandbox.createBackup({ ttl: 60 }), null);
+  saving.resolve();
+  await Promise.all([stop, restart]);
+
+  assert.deepEqual(f.deleted, ["saved", "new"]);
+  assert.deepEqual(f.removedWhile, ["stopping"]);
+  assert.equal(f.backup(), null);
+  assert.equal(f.stored.size, 0);
+  assert.equal(f.events.filter((event) => event === "destroy").length, 1);
+  await f.sandbox.restore(f.sandbox.config, signal);
+  assert.deepEqual(f.restored, ["saved"]);
+  await f.sandbox.prepareWorkspace(f.sandbox.config);
+  assert.equal(f.sandbox.runState(), "running");
+});
+
+test("shutdown samples CPU before freezing the container and skips work after it is gone", async (t) => {
+  const f = fixture(t);
+  f.sandbox.cpuSample = async () => { f.events.push("cpu sample"); return null; };
+  const snapshot = f.sandbox.container.snapshotContainer;
+  f.sandbox.container.snapshotContainer = async (options) => {
+    assert.equal(f.sandbox.workspaceLife.signal.aborted, true);
+    f.events.push("container snapshot");
+    return snapshot(options);
+  };
+  await f.sandbox.stop();
+  assert.deepEqual(f.events, ["close workspace", "cpu sample", "container snapshot", "destroy", "stopped"]);
+  assert.equal(await f.sandbox.createBackup({ ttl: 60 }), null);
+  await f.sandbox.stop();
+  assert.equal(f.events.filter((event) => event === "destroy").length, 1);
+});
+
+test("a sync that was waiting for its workspace cannot reconnect after a stop", async (t) => {
+  const f = fixture(t);
+  const owner = await f.sandbox.workspaceOwner();
+  const pendingOwner = Promise.withResolvers();
+  t.mock.method(f.sandbox, "workspaceOwner", async () => owner).mock.mockImplementationOnce(() => pendingOwner.promise);
+  const sync = f.sandbox.syncWorkspace();
+  await f.sandbox.stop();
+  pendingOwner.resolve({ syncSandbox: () => assert.fail("Closed workspace was reconnected") });
+  await sync;
 });
 
 test("a pending shutdown snapshot leaves the last backup intact and compute stops", async (t) => {
@@ -312,6 +400,45 @@ test("disconnecting the old workspace connection aborts RPCs and blocks a late r
   assert.throws(() => remote.restart(), /Connection closed/);
 });
 
+function connectionFixture(getWorkspaceContainer, signal) {
+  const { ProjectContainerBackend } = load("cloud/src/agent/sandbox/backend.ts", {
+    "@cloudflare/computer/backends/container": { ContainerBackend: class {
+      constructor(options) { this.options = options; }
+      async connect() {
+        const host = await (await this.options.container()).getWorkspaceContainer();
+        await host.start();
+        return { runtimeId: "runtime", rpc: { sync: {} } };
+      }
+    } },
+  });
+  return new ProjectContainerBackend({ container: () => ({ getWorkspaceContainer }) }, signal);
+}
+
+test("concurrent workspace connections share a handshake and release the host RPC", async (t) => {
+  const dispose = t.mock.fn();
+  const getHost = t.mock.fn(() => ({ start() {}, [Symbol.dispose]: dispose }));
+  const backend = connectionFixture(getHost, new AbortController().signal);
+  const [first, second] = await Promise.all([backend.connect(), backend.connect()]);
+  assert.equal(first.runtimeId, second.runtimeId);
+  assert.equal(getHost.mock.callCount(), 1);
+  assert.equal(dispose.mock.callCount(), 1);
+});
+
+test("an RPC host returned after disconnect is released without starting a container", async (t) => {
+  const signal = new AbortController();
+  const requested = Promise.withResolvers();
+  const host = Promise.withResolvers();
+  const backend = connectionFixture(() => { requested.resolve(); return host.promise; }, signal.signal);
+  const connected = backend.connect();
+  await requested.promise;
+  signal.abort(new Error("Connection closed"));
+  await assert.rejects(connected, /Connection closed/);
+  const dispose = t.mock.fn();
+  host.resolve({ start: () => assert.fail("Closed workspace contacted Docker"), [Symbol.dispose]: dispose });
+  await flush();
+  assert.equal(dispose.mock.callCount(), 1);
+});
+
 test("a launch restores the saved container snapshot once and falls back to the image", async () => {
   const launches = [];
   let restorable = true;
@@ -344,14 +471,35 @@ test("a launch restores the saved container snapshot once and falls back to the 
   assert.equal(stored.size, 0);
 });
 
+test("a stale workspace host cannot probe or restart a sandbox being shut down", async () => {
+  const { SnapshotContainerAPI } = load("cloud/src/agent/sandbox/container-snapshot.ts", {
+    "@cloudflare/computer/backends/container": { WorkspaceContainerAPI: class {
+      start() { assert.fail("Closed workspace started a container"); }
+      restart() { assert.fail("Closing workspace restarted a container"); }
+      fetchPort() { assert.fail("Closed workspace contacted Docker"); }
+    } },
+    "../../lib/log": {},
+  });
+  const workspace = new AbortController();
+  const sandbox = new AbortController();
+  const host = new SnapshotContainerAPI({ container: { running: true } }, {
+    workspace: workspace.signal,
+    sandbox: sandbox.signal,
+  });
+  const spec = { env: {}, enableInternet: true };
+  sandbox.abort(new Error("Sandbox is stopping"));
+  assert.throws(() => host.restart(spec), /Sandbox is stopping/);
+  workspace.abort(new Error("Workspace closed"));
+  assert.throws(() => host.fetchPort(8080, "http://workspace/"), /Workspace closed/);
+  await assert.rejects(host.start(spec), /Workspace closed/);
+});
+
 test("a sandbox whose Cloudflare instance could not be removed stays listed for another delete", async () => {
   const rows = new Set(["sandbox"]);
   let removable = false;
   const { purgeSandbox } = load("cloud/src/agent/sandbox/provision.ts", {
     "./registry": {
-      getSandboxRow: async () => ({ backupJson: null }),
-      deleteBackupObjects: async () => {},
-      deleteSandboxRow: async (_db, key) => { rows.delete(key); },
+      removeSandboxRow: async (_env, _db, key) => { rows.delete(key); },
     },
   });
   const env = { Sandbox: { getByName: () => ({
@@ -362,6 +510,22 @@ test("a sandbox whose Cloudflare instance could not be removed stays listed for 
   removable = true;
   await purgeSandbox(env, {}, "sandbox");
   assert.equal(rows.size, 0);
+});
+
+test("a restart request fails when the sandbox could not be restarted", async () => {
+  const forgotten = [];
+  let removable = false;
+  const { destroySandbox } = load("cloud/src/agent/sandbox/provision.ts", {
+    "./registry": { forgetSandboxTouch: (key) => forgotten.push(key) },
+  });
+  const env = { Sandbox: { getByName: () => ({
+    restart: async () => { if (!removable) throw new Error("Container is still running"); },
+  }) } };
+  await assert.rejects(destroySandbox(env, "sandbox"), /Container is still running/);
+  assert.deepEqual(forgotten, []);
+  removable = true;
+  await destroySandbox(env, "sandbox");
+  assert.deepEqual(forgotten, ["sandbox"]);
 });
 
 async function entryConnection(sync) {

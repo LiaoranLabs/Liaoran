@@ -1,4 +1,5 @@
 import type { TranslationKey } from "../locales/schema.ts";
+import { SANDBOX_JOB_STATUS_LABEL_KEYS } from "./sandbox-tools.ts";
 import { formatByteSize } from "../billing/format.ts";
 import type { RunPart, ToolStatus } from "./run-view.ts";
 import {
@@ -7,6 +8,7 @@ import {
   getTaskTitle,
 } from "./name-resolvers.ts";
 import {
+  isCommandTool,
   isGtdResult,
   isTextResult,
   parseWebSearchResult,
@@ -117,6 +119,7 @@ const TOOLS: Record<string, [ToolKind, TranslationKey]> = {
   web_search: ["web", "terminal.tool.search"],
   fetch_url: ["web", "terminal.tool.fetch"],
   sandbox: ["command", "terminal.tool.command"],
+  sandbox_job: ["command", "terminal.tool.sandboxJob"],
   bash: ["command", "terminal.tool.command"],
   exec: ["command", "terminal.tool.command"],
   execute_code: ["code", "terminal.tool.executeCode"],
@@ -131,6 +134,8 @@ const TOOLS: Record<string, [ToolKind, TranslationKey]> = {
   attach_to_task: ["attachment", "terminal.tool.attach"],
   set_workspace: ["files", "terminal.tool.setWorkspace"],
 };
+
+const COMMAND_JOB_STATUS_LABELS = new Map<string, TranslationKey>(Object.entries(SANDBOX_JOB_STATUS_LABEL_KEYS));
 
 function record(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value)
@@ -195,6 +200,7 @@ function subject(
   if (toolName === "project_view" || toolName === "set_workspace") {
     return getProjectName(text(args.projectId)) || shortId(args.projectId);
   }
+  if (toolName === "sandbox_job") return text(result.command) || shortId(args.jobId);
   return (
     text(args.title) ||
     firstLine(text(args.description) || text(args.brief)) ||
@@ -352,11 +358,11 @@ function contentDetails(
       },
     ];
   }
-  if (
-    ["sandbox", "bash", "exec", "run_skill_script"].includes(toolName) &&
-    command
-  )
-    return [command];
+  if (isCommandTool(toolName) && command) {
+    const jobId = text(source.jobId);
+    const label = COMMAND_JOB_STATUS_LABELS.get(text(source.status));
+    return jobId && label ? [{ kind: "text", label, text: jobId }, command] : [command];
+  }
   if (["list", "find", "grep"].includes(toolName)) {
     const items = fileItems(toolName, args, source);
     if (items)
@@ -486,7 +492,7 @@ export function buildToolDisplay(input: ToolInput): ToolDisplay {
     status === "error" ||
     toolOutputFailed(toolName, envelope ?? decoded ?? result);
   const command =
-    error || ["sandbox", "bash", "exec", "run_skill_script"].includes(toolName)
+    error || isCommandTool(toolName)
       ? commandDetail(args, data, decodedData)
       : null;
   const detailData = error && !command ? null : data;

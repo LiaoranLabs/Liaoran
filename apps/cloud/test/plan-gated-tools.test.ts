@@ -16,6 +16,7 @@ describe("plan gate derivation", () => {
       browser: "webAccess",
       execute_code: "codeExecution",
       sandbox: "sandbox",
+      sandbox_job: "sandbox",
       start_server: "sandbox",
       expose_preview: "sandbox",
       activate_skill: "skills",

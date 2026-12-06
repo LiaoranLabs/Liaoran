@@ -39,7 +39,7 @@ export function createStartServerTool(deps: ToolDeps) {
   const serverDeps = sandbox;
   return tool({
     description:
-      "Start a long-running server or watcher (e.g. `npm run dev`) in the sandbox CONTAINER as a managed background process, then wait for its port to come up. Use this instead of `sandbox` for anything that doesn't exit on its own — a server run through `sandbox` blocks until its timeout. Pass the plain command (no `&`/`nohup`). On success, call `expose_preview(port)` to get a public URL to share. The process keeps running in the background after this returns.",
+      "Start a preview server in the sandbox and wait for its port to accept connections. Pass a command such as `npm run dev` in the foreground. The server continues as a background job, with status, logs and cancellation available through sandbox_job. Call expose_preview with the same port once it is ready.",
     inputSchema: typeboxSchema(Parameters),
     execute: async (args: Args) => {
       const port = Math.trunc(args.port);
@@ -59,6 +59,7 @@ export function createStartServerTool(deps: ToolDeps) {
         ) * 1000;
 
       const result = await serverDeps.startServer({
+        agentTaskId: deps.agentTaskId,
         command: args.command,
         cwd: args.cwd,
         port,
@@ -67,19 +68,20 @@ export function createStartServerTool(deps: ToolDeps) {
 
       if (result.status === "port_in_use")
         return toolErr("port_in_use", result.logsTail);
+      const process = result.jobId ? `job ${result.jobId}` : `process ${result.processId}`;
       const logs = result.logsTail
         ? `\n\nRecent output:\n${result.logsTail}`
         : "";
       if (result.ready) {
         return toolText(
-          `Server started in the background (process ${result.processId}); ` +
+          `Server started in the background (${process}). ` +
             `port ${port} is accepting connections. ` +
             `Call expose_preview(${port}) to get a public URL to share with the user. ` +
-            `It keeps running until the workbench sleeps or restarts.${logs}`,
+            `It keeps running until stopped or until the workbench sleeps or restarts.${logs}`,
         );
       }
       return toolText(
-        `Started process ${result.processId} for \`${args.command}\`, but port ${port} ` +
+        `Started ${process} for \`${args.command}\`, but port ${port} ` +
           `did not come up within ${Math.round(readyTimeoutMs / 1000)}s (status: ${result.status}). ` +
           `It may still be starting, need a different port, or have crashed — inspect the output, ` +
           `then retry (bump readyTimeoutSeconds) or fix the command.${logs}`,

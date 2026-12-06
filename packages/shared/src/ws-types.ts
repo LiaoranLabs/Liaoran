@@ -89,6 +89,7 @@ export type WsServerMessage =
       data: string;
     }
   | { type: "sandbox.exec.done"; agentTaskId: string; exitCode: number | null }
+  | { type: "sandbox.jobs-changed"; tenantId: string }
   | {
       type: "sandbox.status-changed";
       status: SandboxRunState;

@@ -1,6 +1,6 @@
 import type { ToolSet } from "ai";
 import { createAttachToTaskTool } from "./attach-to-task";
-import { createSandboxTool } from "./sandbox";
+import { createSandboxJobTool, createSandboxTool } from "./sandbox";
 import { createExposePreviewTool } from "./expose-preview";
 import { createStartServerTool } from "./start-server";
 import { createExecuteCodeTool } from "./execute-code";
@@ -50,6 +50,7 @@ const ALL_BUILDERS = {
   browser: (deps: ToolDeps) => deps.browser ?? null,
   execute_code: createExecuteCodeTool,
   sandbox: createSandboxTool,
+  sandbox_job: createSandboxJobTool,
   start_server: createStartServerTool,
   expose_preview: createExposePreviewTool,
   activate_skill: createActivateSkillTool,

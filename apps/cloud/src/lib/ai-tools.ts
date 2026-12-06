@@ -121,14 +121,20 @@ export const CLOUD_TOOL_INFO = {
 
   sandbox: {
     description:
-      "Run a shell command in the user's Linux container, shared by all of their projects (Node, Python, git, network). It shares /workspace with the file tools through Computer synchronization. The project's workspace directory is the default cwd. Changes are synchronized before execution and after completion, so generated files can be attached directly by their workspace paths. node_modules, .venv, __pycache__, .cache, and .git stay local to this container. Non-zero exit codes are returned as data.",
+      "Run a shell command in the user's Linux container, in the project's workspace directory by default. Slow commands continue as managed jobs. Changes are synchronized before execution and after completion. Non-zero exit codes are returned as data.",
+    isReadOnly: false,
+    category: "sandbox",
+    planGate: "sandbox",
+  },
+  sandbox_job: {
+    description: "List sandbox command jobs from this run, inspect a job's output and status, or cancel it.",
     isReadOnly: false,
     category: "sandbox",
     planGate: "sandbox",
   },
   start_server: {
     description:
-      "Start a long-running server or watcher (e.g. `npm run dev`) in the sandbox container as a managed background process and wait for its port to come up. Use instead of the sandbox tool for anything that doesn't exit on its own. Then call expose_preview to share it.",
+      "Start a preview server in the sandbox as a background job and wait for its port to accept connections. Use sandbox_job to inspect or stop it. Then call expose_preview to share it.",
     isReadOnly: false,
     category: "sandbox",
     planGate: "sandbox",

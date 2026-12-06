@@ -1,8 +1,10 @@
-import { useEffect } from "react";
-import { ArrowLeft } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ArrowLeft, ChevronDown } from "lucide-react";
 import { Link, useNavigate } from "react-router";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { SandboxJobsList } from "./sandbox-jobs-card";
 import { SandboxTerminal } from "./sandbox-terminal";
 import {
   SANDBOX_API,
@@ -34,11 +36,12 @@ export function WorkbenchPage({
   backTo: string;
   backLabel: string;
 }) {
-  const { canWrite } = useCurrentSpace();
+  const { canWrite, space } = useCurrentSpace();
   const { t } = useI18n();
   const navigate = useNavigate();
   const status = useSandboxStatus();
   const { stop, restart } = useSandboxActions();
+  const [terminalGeneration, setTerminalGeneration] = useState(0);
 
   useEffect(() => {
     window.addEventListener("pagehide", snapshotSandbox);
@@ -80,7 +83,20 @@ export function WorkbenchPage({
             {t("sandbox.settings.snapshotSaved")}
           </Badge>
         )}
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+          <Popover>
+            <PopoverTrigger render={<Button size="sm" variant="outline" />}>
+              {t("sandbox.jobs.title")}
+              <ChevronDown aria-hidden="true" className="text-muted-foreground group-aria-expanded/button:rotate-180" />
+            </PopoverTrigger>
+            <PopoverContent
+              align="end"
+              aria-label={t("sandbox.jobs.title")}
+              className="max-h-[min(28rem,var(--available-height))] w-[min(32rem,var(--available-width))] overflow-y-auto p-3"
+            >
+              <SandboxJobsList tenantId={space?.id ?? null} />
+            </PopoverContent>
+          </Popover>
           <Button
             size="sm"
             variant="outline"
@@ -99,14 +115,18 @@ export function WorkbenchPage({
             size="sm"
             variant="outline"
             disabled={restart.isPending || busy}
-            onClick={() => restart.mutate()}
+            onClick={() =>
+              restart.mutate(undefined, {
+                onSuccess: () => setTerminalGeneration((generation) => generation + 1),
+              })
+            }
           >
             {t("sandbox.panel.restart")}
           </Button>
         </div>
       </div>
       <div className="min-h-0 flex-1 p-4">
-        <SandboxTerminal className="h-full" />
+        <SandboxTerminal key={terminalGeneration} className="h-full" />
       </div>
     </div>
   );

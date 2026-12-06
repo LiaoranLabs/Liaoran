@@ -1,5 +1,12 @@
 import { readExecEvents } from "../../agent/sandbox/exec";
 import {
+  COMMAND_JOB_MAX_MS,
+  COMMAND_JOB_WAIT_MS,
+  COMMAND_OUTPUT_CAP,
+  commandJobPending,
+  type SandboxCommandJob,
+} from "../../agent/sandbox/command-job";
+import {
   stripAnsi,
   toolErr,
   toolOk,
@@ -10,12 +17,11 @@ import { tool } from "ai";
 import { typeboxSchema } from "./schema";
 import type { ToolDeps } from "./types";
 import { asBillingLimitError } from "../billing/errors";
+import { errorMessage } from "../log";
+import { deriveStableEntityId } from "../stable-entity-id";
 
-const OUTPUT_CAP_BYTES = 64 * 1024;
-const MAX_TIMEOUT_MS = 10 * 60_000;
 const BROADCAST_INTERVAL_MS = 250;
-
-const TIMEOUT_ABORT_GRACE_MS = 10_000;
+const COMMAND_JOB_RESULT_GRACE_MS = 60_000;
 
 const Parameters = Type.Object({
   command: Type.String({
@@ -24,7 +30,10 @@ const Parameters = Type.Object({
   }),
   cwd: Type.Optional(Type.String()),
   timeoutSeconds: Type.Optional(
-    Type.Number({ description: "Default 300. Max 600." }),
+    Type.Number({ minimum: 1, maximum: 3600, description: "Command execution limit in seconds. Default 300. Max 3600." }),
+  ),
+  waitSeconds: Type.Optional(
+    Type.Number({ minimum: 0, maximum: 60, description: "How long to wait for a result before returning a job ID. Default 10. Use 0 to return immediately." }),
   ),
 });
 type Args = Static<typeof Parameters>;
@@ -46,10 +55,10 @@ export function createSandboxTool(deps: ToolDeps) {
   let execChain: Promise<unknown> = Promise.resolve();
   return tool({
     description:
-      "Run a shell command in the user's Linux container, shared by all of their projects. Starting the container is slow and its running time is billed to the user, so call this only when the task requires running a program: installing dependencies, building, running tests or scripts, git or another CLI. Do not call it to read, list, search, create, or edit files (use the file tools), to fetch a URL or search the web (use fetch_url and web_search), for dates or arithmetic, or to check a file you just wrote. Planning, writing, research, and organizing tasks never need it. /workspace is shared with the file tools and synchronized before and after execution. Use the same absolute project paths for commands, uploads, generated files, and attachments. cwd defaults to the project workspace directory. Dependencies in node_modules or .venv stay local to this container. Commands run one at a time in call order. Non-zero exit codes are returned as data.",
+      "Run a shell command in the user's Linux container, shared by all of their projects. Starting the container is slow and its running time is billed to the user. Use this for installing dependencies, building, running tests or scripts, git or another CLI. Use file and web tools for their own operations. /workspace is synchronized before execution and after the command stops. cwd defaults to the project workspace directory. Dependencies in node_modules or .venv stay local to the container. A command still running after waitSeconds returns a jobId. It continues in the background and this run is notified when it finishes. Use sandbox_job to list, check or cancel jobs. Wait for completion before using its outputs or starting a dependent command. Non-zero exit codes are returned as data. If a result has stoppedByUser, leave that command stopped until the user asks to run it again.",
     inputSchema: typeboxSchema(Parameters),
-    execute: (args) => {
-      const run = execChain.then(() => runExec(args));
+    execute: (args, options) => {
+      const run = execChain.then(() => runExec(args, options));
       execChain = run.catch(() => {});
 
       return run.then((r) => toolOk(r));
@@ -61,7 +70,10 @@ export function createSandboxTool(deps: ToolDeps) {
     }),
   });
 
-  async function runExec(args: Args): Promise<SandboxExecResult> {
+  async function runExec(
+    args: Args,
+    options: { toolCallId?: string; abortSignal?: AbortSignal },
+  ): Promise<SandboxExecResult> {
     const started = Date.now();
     const command = args.command;
     let stdout = "";
@@ -70,11 +82,12 @@ export function createSandboxTool(deps: ToolDeps) {
     let exitCode: number | null = null;
     let error: string | undefined;
     let lastFlush = 0;
+    let job: SandboxCommandJob | undefined;
 
     const push = async (stream: "stdout" | "stderr", data: string) => {
       const cur = stream === "stdout" ? stdout : stderr;
-      if (cur.length + data.length > OUTPUT_CAP_BYTES) {
-        data = data.slice(0, Math.max(0, OUTPUT_CAP_BYTES - cur.length));
+      if (cur.length + data.length > COMMAND_OUTPUT_CAP) {
+        data = data.slice(0, Math.max(0, COMMAND_OUTPUT_CAP - cur.length));
         truncated = true;
       }
       if (stream === "stdout") stdout += data;
@@ -94,39 +107,51 @@ export function createSandboxTool(deps: ToolDeps) {
       }
     };
 
-    const timeoutMs = Math.min(
-      (args.timeoutSeconds ?? 300) * 1000,
-      MAX_TIMEOUT_MS,
-    );
+    const timeoutMs = Math.min((args.timeoutSeconds ?? 300) * 1000, COMMAND_JOB_MAX_MS);
+    const waitMs = args.waitSeconds === undefined ? COMMAND_JOB_WAIT_MS : args.waitSeconds * 1000;
 
     const abort = new AbortController();
-    const abortTimer = setTimeout(
-      () => abort.abort(),
-      timeoutMs + TIMEOUT_ABORT_GRACE_MS,
-    );
+    let abortTimer: ReturnType<typeof setTimeout> | undefined;
+    let id: string | undefined;
+    const signal = options.abortSignal
+      ? AbortSignal.any([options.abortSignal, abort.signal])
+      : abort.signal;
     try {
+      signal.throwIfAborted();
       const session = await execDeps.getExec();
+      signal.throwIfAborted();
+      id = await deriveStableEntityId(
+        "sandbox-command", deps.agentTaskId, options.toolCallId ?? crypto.randomUUID(),
+      );
       const stream = await session.execStream(command, {
         cwd: args.cwd,
         timeout: timeoutMs,
+        job: { id, agentTaskId: deps.agentTaskId, waitMs },
       });
-      for await (const event of readExecEvents(stream, abort.signal)) {
-        if (event.type === "stdout") await push("stdout", event.data);
-        else if (event.type === "stderr") await push("stderr", event.data);
-        else if (event.type === "complete") exitCode = event.exitCode;
-        else if (event.type === "error") error = event.error;
+      abortTimer = setTimeout(() => abort.abort(), waitMs + COMMAND_JOB_RESULT_GRACE_MS);
+      for await (const event of readExecEvents(stream, signal)) {
+        if (event.type === "stdout" || event.type === "stderr") await push(event.type, event.data);
+        else if (event.type === "job") {
+          job = event.job;
+          exitCode = job.exitCode;
+          if (!commandJobPending(job)) continue;
+          signal.throwIfAborted();
+          await execDeps.jobs.watch(job.jobId);
+        }
       }
     } catch (e) {
+      if (id && (options.abortSignal?.aborted || (job && commandJobPending(job))))
+        await execDeps.jobs.get(id, true).catch(() => {});
       const billing = asBillingLimitError(e);
       if (billing) throw billing;
-      error = abort.signal.aborted
-        ? `timed out after ${Math.round(timeoutMs / 1000)}s — the sandbox never reported completion; the process may still be running`
-        : e instanceof Error
-          ? e.message
-          : String(e);
+      error = errorMessage(e);
+      if (abort.signal.aborted) error = "Sandbox command result was not received within the wait window";
     } finally {
       clearTimeout(abortTimer);
     }
+
+    const jobResult = job && !error ? cleanJobOutput(job) : undefined;
+    if (jobResult && commandJobPending(jobResult)) return jobResult;
 
     await deps
       .broadcast({
@@ -136,7 +161,7 @@ export function createSandboxTool(deps: ToolDeps) {
       })
       .catch(() => {});
 
-    return {
+    return jobResult ?? {
       kind: "sandbox",
       command,
       exitCode,
@@ -147,4 +172,32 @@ export function createSandboxTool(deps: ToolDeps) {
       ...(error ? { error } : {}),
     };
   }
+}
+
+function cleanJobOutput(job: SandboxCommandJob): SandboxCommandJob {
+  return { ...job, stdout: stripAnsi(job.stdout), stderr: stripAnsi(job.stderr) };
+}
+
+export function createSandboxJobTool(deps: ToolDeps) {
+  const sandbox = deps.sandbox;
+  if (!sandbox || "blockedReason" in sandbox) return null;
+  const jobs = sandbox.jobs;
+  return tool({
+    description: "List active and recent shell jobs and preview servers from this run by omitting jobId. Pass a jobId to read its status and retained output, and set cancel to request that it stop. Leave a command with stoppedByUser stopped until the user asks to run it again.",
+    inputSchema: typeboxSchema(Type.Object({
+      jobId: Type.Optional(Type.String()),
+      cancel: Type.Optional(Type.Boolean()),
+    })),
+    execute: async ({ jobId, cancel }) => {
+      try {
+        if (!jobId) return cancel
+          ? toolErr("sandbox_job_id_required", "Pass a jobId to stop a sandbox job")
+          : toolOk(await jobs.list());
+        const job = await jobs.get(jobId, cancel);
+        return job ? toolOk(cleanJobOutput(job)) : toolErr("sandbox_job_not_found", "Sandbox job not found in this run");
+      } catch (error) {
+        return toolErr("sandbox_job_failed", errorMessage(error));
+      }
+    },
+  });
 }

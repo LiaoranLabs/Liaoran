@@ -26,6 +26,14 @@ function setupQueryClient() {
 }
 
 describe("workspace websocket query invalidation", () => {
+  it("refreshes the command job list for the affected space", async () => {
+    const { invalidate, queryClient } = setupQueryClient();
+    await invalidateByType({ type: "sandbox.jobs-changed", tenantId: "org-a" }, queryClient);
+    expect(invalidate).toHaveBeenCalledExactlyOnceWith({
+      queryKey: ["sandbox-jobs", "org-a"],
+    });
+  });
+
   it("refreshes profile identity and member names after a user update", async () => {
     const { invalidate, queryClient } = setupQueryClient();
     await invalidateByType(

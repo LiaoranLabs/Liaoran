@@ -2,7 +2,7 @@ import type { WsServerMessage } from "@liaoran/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";
 import { toast } from "sonner";
-import { applySandboxStatusEvent } from "@liaoran/shared/hooks/use-sandbox";
+import { applySandboxStatusEvent, refreshSandboxJobs } from "@liaoran/shared/hooks/use-sandbox";
 import { invalidateAccessSession } from "@/lib/access-session";
 import { PROFILE_QUERY_PREFIXES } from "@/lib/profile-cache";
 import { resolveWsAuthDecision } from "@/lib/ws-auth";
@@ -91,6 +91,9 @@ export function invalidateByType(
   if (msg.type === "sandbox.status-changed") {
     applySandboxStatusEvent(queryClient, msg.status);
     return;
+  }
+  if (msg.type === "sandbox.jobs-changed") {
+    return refreshSandboxJobs(queryClient, msg.tenantId);
   }
 
   for (const [prefix, keys] of TYPE_PREFIX_TO_QUERY_KEYS) {

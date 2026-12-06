@@ -47,19 +47,6 @@ export function withoutRpcSignals<T extends object>(host: T, session?: AbortSign
   });
 }
 
-export function signalFreeContainer(
-  holder: ContainerHostHolder,
-  signal: AbortSignal,
-): ContainerHostHolder {
-  return {
-    getWorkspaceContainer: async () => {
-      signal.throwIfAborted();
-      const host = await waitFor(Promise.resolve(holder.getWorkspaceContainer()), signal);
-      return withoutRpcSignals(host, signal);
-    },
-  };
-}
-
 type PushedObject = { hash: Uint8Array; bytes: Uint8Array };
 type PushedChange = { path: string; chunks?: { hash: Uint8Array }[] };
 type PushRequest = { changes: ReadableStream<PushedChange> };
@@ -129,14 +116,35 @@ export function withEntrySync(connection: BackendHandle): BackendHandle {
   };
 }
 
+type WorkspaceHost = Awaited<ReturnType<ContainerHostHolder["getWorkspaceContainer"]>> & Partial<Disposable>;
+
 export class ProjectContainerBackend extends ContainerBackend {
   private connection: BackendHandle | undefined;
+  private connecting: Promise<BackendHandle> | undefined;
+  private host: WorkspaceHost | undefined;
   private idleTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly signal: AbortSignal;
 
   constructor(options: ConstructorParameters<typeof ContainerBackend>[0], signal: AbortSignal) {
-    super(options);
+    super({
+      ...options,
+      container: async () => {
+        const holder = await options.container();
+        return { getWorkspaceContainer: () => this.openHost(holder) };
+      },
+    });
     this.signal = signal;
+  }
+
+  private async openHost(holder: ContainerHostHolder) {
+    this.signal.throwIfAborted();
+    const host: WorkspaceHost = await holder.getWorkspaceContainer();
+    if (this.signal.aborted) {
+      host[Symbol.dispose]?.();
+      this.signal.throwIfAborted();
+    }
+    this.host = host;
+    return withoutRpcSignals(host, this.signal);
   }
 
   hold() {
@@ -155,14 +163,20 @@ export class ProjectContainerBackend extends ContainerBackend {
 
   override async connect() {
     this.signal.throwIfAborted();
-    return waitFor(super.connect().then(async (connection) => {
+    this.connecting ??= waitFor(super.connect().then(async (connection) => {
       if (this.signal.aborted) {
         await connection.close();
         this.signal.throwIfAborted();
       }
       this.connection = connection;
-      return withEntrySync(connection);
-    }), this.signal);
+      return connection;
+    }), this.signal).finally(() => {
+      const host = this.host;
+      this.host = undefined;
+      this.connecting = undefined;
+      host?.[Symbol.dispose]?.();
+    });
+    return withEntrySync(await this.connecting);
   }
 
   async close() {

@@ -1,71 +1,19 @@
-import { killWhileRunning } from "./processes.ts";
+import type { SandboxCommandJob } from "./command-job";
+
+export interface SandboxExecOptions {
+  cwd?: string;
+  timeout?: number;
+  job: { id: string; agentTaskId: string; waitMs: number };
+}
+
+const encoder = new TextEncoder();
+
+export const encodeExecEvent = (event: SandboxExecEvent) =>
+  encoder.encode(`${JSON.stringify(event)}\n`);
 
 export type SandboxExecEvent =
   | { type: "stdout" | "stderr"; data: string }
-  | { type: "complete"; exitCode: number }
-  | { type: "error"; error: string };
-
-export async function execStream(
-  container: Container,
-  command: string,
-  options: { cwd: string; timeout?: number },
-  synchronize?: () => Promise<void>,
-  settled?: () => void,
-) {
-  const timeout = Math.max(1, Math.min(options.timeout ?? 300_000, 600_000));
-  const process = await container.exec(
-    [
-      "timeout",
-      "--signal=TERM",
-      "--kill-after=5s",
-      `${timeout / 1000}s`,
-      "bash",
-      "-lc",
-      command,
-    ],
-    { cwd: options.cwd },
-  );
-  const kill = killWhileRunning(process);
-  const timer = setTimeout(kill, timeout + 10_000);
-  const encoder = new TextEncoder();
-  const events = new TransformStream<Uint8Array, Uint8Array>();
-  const writer = events.writable.getWriter();
-  const send = (event: SandboxExecEvent) =>
-    writer.write(encoder.encode(`${JSON.stringify(event)}\n`));
-  const forward = async (
-    stream: ReadableStream | null,
-    type: "stdout" | "stderr",
-  ) => {
-    if (!stream) return;
-    for await (const data of stream.pipeThrough(new TextDecoderStream()))
-      await send({ type, data });
-  };
-  void writer.closed.catch(kill);
-  void Promise.all([
-    forward(process.stdout, "stdout"),
-    forward(process.stderr, "stderr"),
-    process.exitCode,
-  ])
-    .then(async ([, , exitCode]) => {
-      await synchronize?.();
-      await send({ type: "complete", exitCode });
-      await writer.close();
-    })
-    .catch(async (error) => {
-      kill();
-      await process.exitCode.catch(() => {});
-      await synchronize?.().catch(() => {});
-      try {
-        await send({ type: "error", error: String(error) });
-        await writer.close();
-      } catch {}
-    })
-    .finally(() => {
-      clearTimeout(timer);
-      settled?.();
-    });
-  return events.readable;
-}
+  | { type: "job"; job: SandboxCommandJob };
 
 export async function* readExecEvents(
   stream: ReadableStream<Uint8Array>,

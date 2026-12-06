@@ -8,6 +8,36 @@ export function agentSandboxEnabled(
 
 export const SANDBOX_API = "/sandbox";
 export const SANDBOX_STATUS_KEY = ["sandbox-status"] as const;
+export const SANDBOX_JOB_LIST_API = `${SANDBOX_API}/jobs`;
+
+export type SandboxJobStatus = "running" | "stopping" | "completed" | "cancelled" | "failed";
+
+export const isSandboxJobPending = (status: SandboxJobStatus | undefined) =>
+  status === "running" || status === "stopping";
+
+export const SANDBOX_JOB_STATUS_LABEL_KEYS = {
+  running: "sandbox.panel.statusRunning",
+  stopping: "sandbox.panel.statusStopping",
+  completed: "agentTask.status.completed",
+  cancelled: "agentTask.status.stopped",
+  failed: "agentTask.status.failed",
+} as const satisfies Record<SandboxJobStatus, string>;
+
+export interface SandboxJobSummary {
+  jobId: string;
+  agentTaskId: string;
+  command: string;
+  startedAt: number;
+  status: SandboxJobStatus;
+  exitCode: number | null;
+}
+
+export interface SandboxJobOutput {
+  status: SandboxJobStatus;
+  stdout: string;
+  stderr: string;
+  truncated: boolean;
+}
 
 export interface SandboxStatus {
   status: "none" | "starting" | "running" | "stopping" | "stopped";

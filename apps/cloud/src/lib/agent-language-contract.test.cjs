@@ -75,6 +75,15 @@ test("agent language contract resolves locale headers and inferred user language
   );
   assert.equal(
     resolveResponseLanguage({
+      messages: [
+        { role: "user", content: "请帮我整理一个项目计划" },
+        { role: "user", metadata: { notice: true }, content: "Sandbox job finished." },
+      ],
+    }),
+    "Simplified Chinese (zh-CN)",
+  );
+  assert.equal(
+    resolveResponseLanguage({
       preferredLocale: "zh-CN",
       responseLanguage: "English",
       messages: [{ role: "user", content: "Review the inbox" }],

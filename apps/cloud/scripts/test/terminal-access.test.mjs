@@ -11,7 +11,7 @@ const { outputText } = ts.transpileModule(
 );
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 
-async function fixture({ beforeOpen = () => {}, onExec = () => {} } = {}) {
+async function fixture({ beforeOpen = () => {}, onExec = () => {}, lifetime } = {}) {
   let allowed = true;
   let killed = false;
   let stdout;
@@ -63,6 +63,7 @@ async function fixture({ beforeOpen = () => {}, onExec = () => {} } = {}) {
     new Request("https://liaoran.test/api/sandbox/terminal", { headers: { Upgrade: "websocket" } }), {
       cwd: "/workspace",
       beforeOpen,
+      lifetime,
       authorize: async () => {
         checks++;
         if (!allowed) throw new Error("Membership revoked");
@@ -90,6 +91,17 @@ test("a terminal cannot open after shutdown begins during authorization", async 
     beforeOpen: () => { throw stopping; },
     onExec: () => assert.fail("The terminal process must wait for a new connection"),
   }), stopping);
+});
+
+test("sandbox shutdown closes the terminal and stops its background sync", async () => {
+  const lifetime = new AbortController();
+  const terminal = await fixture({ lifetime: lifetime.signal });
+  lifetime.abort();
+  terminal.checkpoint();
+  await flush();
+  assert.equal(terminal.server.code, 1000);
+  assert.equal(terminal.killed, true);
+  assert.equal(terminal.syncs, 0);
 });
 
 test("terminal upgrades report a shutdown conflict and accept a later retry", async () => {

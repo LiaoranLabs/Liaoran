@@ -52,6 +52,7 @@ export function latestUserTextFromMessages(
     if (!message || typeof message !== "object") continue;
     const obj = message as Record<string, unknown>;
     if (obj.role !== "user") continue;
+    if ((obj.metadata as { notice?: unknown } | undefined)?.notice === true) continue;
     const text = collectText(obj.parts ?? obj.content)
       .join("\n")
       .trim();

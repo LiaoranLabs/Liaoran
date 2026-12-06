@@ -66,7 +66,7 @@ describe("snapshotSandbox", () => {
     // clobber the good snapshot — the liveness guard must prevent it.
     let called = 0;
     await touchSandbox(db, key("cold"));
-    await setSandboxBackup(db, key("cold"), JSON.stringify({ id: "good" }));
+    await setSandboxBackup(db, (await getSandboxRow(db, key("cold")))!, JSON.stringify({ id: "good" }));
     await snapshotSandbox(
       envWith(
         async () => {
@@ -104,9 +104,7 @@ describe("snapshotSandbox", () => {
     const deletes: string[] = [];
     const previousId = "11111111-1111-4111-8111-111111111111";
     await touchSandbox(db, key("pr"));
-    await setSandboxBackup(
-      db,
-      key("pr"),
+    await setSandboxBackup(db, (await getSandboxRow(db, key("pr")))!,
       // DirectoryBackup's field is `id` — a past bug read `backupId`
       // and silently never deleted anything.
       JSON.stringify({ id: previousId }),

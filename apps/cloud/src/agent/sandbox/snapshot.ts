@@ -25,7 +25,7 @@ export async function recordSnapshot(
   env: Pick<Env, "BACKUP_BUCKET">,
   db: TenantDb,
   sandboxKey: string,
-  createBackup: (ttl: number) => Promise<Backup>,
+  createBackup: (ttl: number) => Promise<Backup | null>,
   signal?: AbortSignal,
 ): Promise<void> {
   if (signal?.aborted) return;
@@ -33,8 +33,9 @@ export async function recordSnapshot(
   if (!row || signal?.aborted) return;
   try {
     const backup = await createBackup(SANDBOX_BACKUP_TTL_S);
+    if (!backup) return;
     const next = JSON.stringify(backup);
-    const saved = !signal?.aborted && await setSandboxBackup(db, sandboxKey, next, row.backupJson);
+    const saved = !signal?.aborted && await setSandboxBackup(db, row, next);
     await deleteBackupObjects(env, saved ? row.backupJson : next);
   } catch (error) {
     if (!signal?.aborted) log.error("sandbox", "snapshot failed", error, { sandboxKey });

@@ -407,6 +407,10 @@ export function parseToolObject(raw: unknown): Record<string, unknown> | null {
   return v && typeof v === "object" ? (v as Record<string, unknown>) : null;
 }
 
+export function isCommandTool(toolName: string): boolean {
+  return ["sandbox", "sandbox_job", "bash", "exec", "run_skill_script"].includes(toolName);
+}
+
 export function toolOutputFailed(toolName: string, output: unknown): boolean {
   if (typeof output === "string" && output.startsWith(PLAN_GATE_BLOCK_MARKER))
     return true;
@@ -416,7 +420,7 @@ export function toolOutputFailed(toolName: string, output: unknown): boolean {
   const data = parseToolObject(envelope.ok === true ? envelope.data : envelope);
   if (!data) return false;
   if (typeof data.error === "string" && data.error.trim()) return true;
-  if (["sandbox", "bash", "exec", "run_skill_script"].includes(toolName)) {
+  if (isCommandTool(toolName)) {
     return (
       Boolean(data.error) ||
       (typeof data.exitCode === "number" && data.exitCode !== 0)

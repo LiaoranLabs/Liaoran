@@ -2,13 +2,38 @@ import type {
   DirectoryBackup,
   DirectoryBackupRecord,
   SandboxBackupError,
+  SandboxFileError,
 } from "@cloudflare/sandbox";
 
+import { capture } from "./processes.ts";
 import { SANDBOX_LOCAL_DIR } from "./staging.ts";
 
 export type Backup = DirectoryBackupRecord & { expiresAt: number };
 const metaKey = (id: string) => `backups/${id}.meta.json`;
 const BACKUP_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const INSTALL_RESTORED_DIRECTORY = `
+import errno
+import os
+import shutil
+import sys
+
+source, target = sys.argv[1:]
+target = os.path.join(os.path.realpath(os.path.dirname(target)), os.path.basename(target))
+if os.path.islink(source) or not os.path.isdir(source):
+    raise OSError(errno.ENOTDIR, "Staged backup is not a directory", source)
+if os.path.islink(target) or (os.path.lexists(target) and not os.path.isdir(target)):
+    raise OSError(errno.ENOTDIR, "Restore target is not a directory", target)
+
+with open("/proc/self/mountinfo") as mounts:
+    for entry in mounts:
+        path = entry.split()[4]
+        if path == target or path.startswith(target + "/"):
+            raise OSError(errno.EBUSY, "Restore target contains a mount", path)
+
+if os.path.isdir(target):
+    shutil.rmtree(target)
+os.rename(source, target)
+`;
 
 export class BackupGoneError extends Error {}
 
@@ -41,6 +66,7 @@ export async function saveBackup(
 }
 
 export async function restoreBackup(
+  container: Container,
   backups: DirectoryBackup,
   bucket: R2Bucket,
   backup: Backup,
@@ -58,11 +84,34 @@ export async function restoreBackup(
   const { expiresAt } = await meta.json<{ expiresAt: number }>();
   if (!Number.isFinite(expiresAt) || Date.now() + 60_000 > expiresAt)
     throw new BackupGoneError(`BACKUP_EXPIRED: ${backup.id}`);
-  signal?.throwIfAborted();
-  await backups.restore(backup, { signal }).catch((e: unknown) => {
-    throw (e as Partial<SandboxBackupError>)?.code === "BACKUP_NOT_FOUND"
-      ? new BackupGoneError(`BACKUP_NOT_FOUND: ${backup.id}`)
-      : e;
-  });
+  const restore = async (dir?: string) => {
+    signal?.throwIfAborted();
+    try {
+      await backups.restore(backup, { dir, signal });
+    } catch (error) {
+      if ((error as Partial<SandboxBackupError>)?.code === "BACKUP_NOT_FOUND")
+        throw new BackupGoneError(`BACKUP_NOT_FOUND: ${backup.id}`);
+      throw error;
+    }
+  };
+
+  try {
+    await restore();
+  } catch (error) {
+    const failure = error as Partial<SandboxFileError> | undefined;
+    if (failure?.code !== "EXDEV" || failure.path !== SANDBOX_LOCAL_DIR) throw error;
+    const staged = `${SANDBOX_LOCAL_DIR}.restore-${crypto.randomUUID()}`;
+    await restore(staged);
+    try {
+      await capture(container, [
+        "python3", "-c", INSTALL_RESTORED_DIRECTORY, staged, SANDBOX_LOCAL_DIR,
+      ], { signal });
+    } catch (installError) {
+      if (!signal?.aborted && container.running) {
+        await capture(container, ["rm", "-rf", "--one-file-system", "--", staged], { signal }).catch(() => {});
+      }
+      throw installError;
+    }
+  }
   return { ...backup, expiresAt };
 }

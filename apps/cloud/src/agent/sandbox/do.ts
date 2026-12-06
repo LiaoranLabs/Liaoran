@@ -6,6 +6,7 @@ import type { UserWorkspace } from "../user-workspace";
 import { getTenantDb } from "../../db";
 import { broadcastToUser } from "../../lib/broadcast";
 import { errorMessage, log } from "../../lib/log";
+import { stripAnsi } from "@liaoran/shared/agent/tool-results";
 import { assertTenantAvailable } from "../../lib/account-state";
 import { ACTOR_USER_ID_HEADER, assertTenantWritable, getTenantContextById } from "../../lib/tenant-context";
 import { assertCanSpendCredits } from "../../lib/billing/ai-usage";
@@ -23,7 +24,8 @@ import {
   SnapshotContainerAPI,
 } from "./container-snapshot";
 import { recordSnapshot } from "./snapshot";
-import type { SandboxRunState } from "@liaoran/shared/agent/sandbox-tools";
+import { getSandboxRow, removeSandboxRow, setSandboxBackup } from "./registry";
+import type { SandboxJobOutput, SandboxJobSummary, SandboxRunState } from "@liaoran/shared/agent/sandbox-tools";
 import {
   type Backup,
   BackupGoneError,
@@ -31,7 +33,18 @@ import {
   saveBackup,
 } from "./backups";
 import { waitFor } from "./deadline";
-import { execStream } from "./exec";
+import type { SandboxExecOptions } from "./exec";
+import {
+  type CommandProcessState,
+  COMMAND_JOB_MAX_MS,
+  COMMAND_JOB_MAX_WAIT_MS,
+  commandJobPending,
+  launchCommandJob,
+  readCommandJob,
+  removeCommandJob,
+  streamCommandJob,
+  type SandboxCommandJob,
+} from "./command-job";
 import {
   capture,
   connectedTunnelUrl,
@@ -69,6 +82,56 @@ const SHUTDOWN_STEP_TIMEOUT_MS = 5_000;
 const CONTAINER_DESTROY_TIMEOUT_MS = 10_000;
 const TERMINAL_OPEN_TIMEOUT_MS = 10_000;
 const SIGKILL = 9;
+const ACTIVE_COMMAND_JOBS_KEY = "sandbox:active-command-jobs";
+const FINISHED_COMMAND_JOBS_KEY = "sandbox:finished-command-jobs";
+const COMMAND_JOB_STALE_MS = 20_000;
+const COMMAND_JOB_SAVE_GRACE_MS = 1000;
+const SERVER_JOB_PREFIX = "server:";
+const commandJobKey = (id: string) => `sandbox:command-job:${id}`;
+const commandJobLaunchKey = (id: string) => `${commandJobKey(id)}:launch`;
+const serverJobSlot = (port: number) => `${SERVER_JOB_PREFIX}${port}`;
+
+interface CommandJobRecord {
+  agentTaskId: string;
+  command: string;
+  startedAt: number;
+  deadline: number | null;
+  server?: { port: number; cwd: string };
+  cancelRequested?: boolean;
+  stoppedByUser?: true;
+  launchError?: string;
+  exit?: CommandProcessState;
+  result?: SandboxCommandJob;
+}
+
+function emptyCommandJob(
+  id: string,
+  record: Pick<CommandJobRecord, "command" | "startedAt">,
+  status: SandboxCommandJob["status"],
+  error?: string,
+): SandboxCommandJob {
+  return {
+    kind: "sandbox", command: record.command, jobId: id, status,
+    exitCode: null, stdout: "", stderr: "", truncated: false,
+    durationMs: Math.max(0, Date.now() - record.startedAt),
+    ...(error ? { error } : {}),
+  };
+}
+
+function commandJobSlot(record: CommandJobRecord) {
+  return record.server ? serverJobSlot(record.server.port) : record.agentTaskId;
+}
+
+function summarizeCommandJob(jobId: string, record: CommandJobRecord): SandboxJobSummary {
+  return {
+    jobId,
+    agentTaskId: record.agentTaskId,
+    command: record.command,
+    startedAt: record.startedAt,
+    status: record.result?.status ?? (record.cancelRequested ? "stopping" : "running"),
+    exitCode: record.result?.exitCode ?? null,
+  };
+}
 interface SandboxConfiguration {
   userId: string;
   sandboxKey: string;
@@ -99,9 +162,10 @@ export class Sandbox extends withWorkspaceContainer(
   );
   private readonly starting = new Map<string, Promise<unknown>>();
   private stopping: Promise<void> | null = null;
+  private restarting: Promise<void> | null = null;
   private life = new AbortController();
+  private workspaceLife = new AbortController();
   private preparing = false;
-  private executions = 0;
   private monitoring: Promise<void> | null = null;
   private readonly usage = new SandboxUsageMeter(
     this.ctx.storage,
@@ -126,9 +190,25 @@ export class Sandbox extends withWorkspaceContainer(
   }
 
   override getWorkspaceContainer() {
-    return SANDBOX_CONTAINER_SNAPSHOT
-      ? new SnapshotContainerAPI(this.ctx)
-      : super.getWorkspaceContainer();
+    this.workspaceLife.signal.throwIfAborted();
+    return new SnapshotContainerAPI(this.ctx, {
+      workspace: this.workspaceLife.signal,
+      sandbox: this.life.signal,
+    }, SANDBOX_CONTAINER_SNAPSHOT);
+  }
+
+  private lifeForStart() {
+    if (this.restarting) throw new Error(SANDBOX_STOPPING_MESSAGE);
+    if (!this.stopping && this.life.signal.aborted && !this.container.running) {
+      this.life = new AbortController();
+      this.workspaceLife = new AbortController();
+    }
+    this.life.signal.throwIfAborted();
+    return this.life.signal;
+  }
+
+  private isRunning(life = this.life.signal) {
+    return !life.aborted && this.container.running;
   }
 
   private get container(): Container {
@@ -171,7 +251,7 @@ export class Sandbox extends withWorkspaceContainer(
   }
 
   private async ensureRunning(attempt?: StartAttempt) {
-    const life = this.life.signal;
+    const life = attempt?.life ?? this.lifeForStart();
     const start = attempt ?? { life, signal: life };
     start.signal.throwIfAborted();
     const [config, owner] = await Promise.all([
@@ -193,9 +273,7 @@ export class Sandbox extends withWorkspaceContainer(
         if (this.container.running && !start.life.aborted)
           await this.sampleUsage(true, startedAt);
       }
-      await step(start, "container inactivity timeout", () =>
-        this.container.setInactivityTimeout(SANDBOX_IDLE_TIMEOUT_MS),
-      );
+      await step(start, "container inactivity timeout", () => this.updateInactivityTimeout());
     } catch (error) {
       if (start.signal.aborted) throw error;
       if (isSandboxSyncClosed(error)) throw new Error(SANDBOX_NOT_READY_MESSAGE);
@@ -221,8 +299,9 @@ export class Sandbox extends withWorkspaceContainer(
     );
   }
 
-  private async cpuSample() {
-    if (!this.container.running) return null;
+  private async cpuSample(life?: AbortSignal) {
+    if (!this.container.running || life?.aborted) return null;
+    const deadline = AbortSignal.timeout(2000);
     return capture(
       this.container,
       [
@@ -230,7 +309,7 @@ export class Sandbox extends withWorkspaceContainer(
         "-c",
         "cat /proc/sys/kernel/random/boot_id; cat /sys/fs/cgroup/cpu.stat",
       ],
-      { signal: AbortSignal.timeout(2000) },
+      { signal: life ? AbortSignal.any([life, deadline]) : deadline },
     ).then(parseCpuSample, () => null);
   }
 
@@ -240,7 +319,9 @@ export class Sandbox extends withWorkspaceContainer(
   }
 
   private async sampleUsage(activity = false, startedAt?: number) {
-    const cpu = await this.cpuSample();
+    const life = this.life.signal;
+    const cpu = await this.cpuSample(life);
+    if (life.aborted) return;
     if (!this.container.running) {
       await this.usage.close();
       return;
@@ -251,8 +332,10 @@ export class Sandbox extends withWorkspaceContainer(
       activity,
       startedAt,
     );
-    await this.scheduleBilling();
-    this.watchContainer();
+    if (!life.aborted) {
+      await this.scheduleBilling();
+      if (!life.aborted) this.watchContainer();
+    }
     return lastActivity;
   }
 
@@ -274,43 +357,48 @@ export class Sandbox extends withWorkspaceContainer(
   }
 
   async alarm() {
+    if (this.stopping) return;
+    const life = this.life.signal;
+    if (life.aborted && this.container.running) {
+      await this.stop();
+      return;
+    }
+    let stop = false;
     try {
-      if (this.stopping) {
-        await this.stopping;
-        return;
-      }
+      await this.refreshActiveCommandJobs();
+      if (this.stopping || life !== this.life.signal) return;
       if (!this.container.running) {
         await this.usage.close();
         return;
       }
+      if (life.aborted) return;
       const activityAt = await this.sampleUsage();
-      if (
-        !this.executions &&
+      stop =
         !this.starting.size &&
+        !Object.keys(await this.activeCommandJobs()).some((slot) => !slot.startsWith(SERVER_JOB_PREFIX)) &&
         activityAt != null &&
-        Date.now() - activityAt >= SANDBOX_IDLE_TIMEOUT_MS
-      ) {
-        await this.stop();
-        return;
-      }
-      await this.assertCredits();
+        Date.now() - activityAt >= SANDBOX_IDLE_TIMEOUT_MS;
+      if (!life.aborted && !stop) await this.assertCredits();
     } catch (error) {
+      if (this.stopping || life !== this.life.signal) return;
       log.error("sandbox", "usage checkpoint failed", error);
-      if (this.container.running) await this.stop();
-      else throw error;
+      if (!this.isRunning(life)) throw error;
+      stop = true;
     } finally {
-      if (await this.usage.active()) await this.scheduleBilling();
+      if (!this.stopping && life === this.life.signal && await this.usage.active())
+        await this.scheduleBilling();
     }
+    if (stop && this.isRunning(life)) await this.stop();
   }
 
-  private async syncWorkspace() {
-    if (!this.container.running || this.stopping) return;
-    const config = await this.configuration();
-    await (await this.workspaceOwner()).syncSandbox(config.sandboxKey);
+  private async syncWorkspace(life = this.life.signal) {
+    if (!this.isRunning(life)) return;
+    const [config, owner] = await Promise.all([this.configuration(), this.workspaceOwner()]);
+    if (this.isRunning(life)) await waitFor(owner.syncSandbox(config.sandboxKey), life);
   }
 
   runState(): SandboxRunState {
-    if (this.stopping) return "stopping";
+    if (this.stopping || this.restarting) return "stopping";
     if (this.preparing) return "starting";
     return this.container.running ? "running" : "stopped";
   }
@@ -323,10 +411,22 @@ export class Sandbox extends withWorkspaceContainer(
     return this.shutdown(discardWorkspace, false);
   }
 
+  restart() {
+    this.restarting ??= (async () => {
+      await this.stopping?.catch(() => undefined);
+      await this.shutdown(false, false);
+      const config = await this.storedConfiguration();
+      if (config)
+        await removeSandboxRow(this.env, await getTenantDb(config.userId, this.env), config.sandboxKey);
+    })().finally(() => {
+      this.restarting = null;
+    });
+    return this.restarting;
+  }
+
   private shutdown(discardWorkspace: boolean, saveSnapshot: boolean) {
     this.stopping ??= this.destroyContainer(discardWorkspace, saveSnapshot).finally(() => {
       this.stopping = null;
-      this.life = new AbortController();
     });
     return this.stopping;
   }
@@ -362,6 +462,8 @@ export class Sandbox extends withWorkspaceContainer(
         () => true,
         () => false,
       );
+      signal.throwIfAborted();
+      if (!this.container.running) return;
       const snapshot = await waitFor(
         this.container.snapshotContainer({ name: "workspace" }),
         signal,
@@ -383,15 +485,16 @@ export class Sandbox extends withWorkspaceContainer(
   }
 
   private async isWorkspaceReady(signal?: AbortSignal) {
-    return capture(this.container, ["test", "-f", READY_MARKER], { signal }).then(
-      () => true,
+    return capture(this.container, [
+      "sh", "-c", 'if [ -f "$1" ]; then printf ready; fi', "sh", READY_MARKER,
+    ], { signal }).then(
+      (output) => output === "ready",
       () => false,
     );
   }
 
-  async prepareWorkspace(config: SandboxConfiguration, backup: Backup | null) {
-    const life = this.life.signal;
-    life.throwIfAborted();
+  async prepareWorkspace(config: SandboxConfiguration): Promise<void> {
+    const life = this.lifeForStart();
     const start = this.shareStart("workspace", async () => {
       const stall = new AbortController();
       let watchdog: ReturnType<typeof setTimeout> | undefined;
@@ -409,21 +512,18 @@ export class Sandbox extends withWorkspaceContainer(
           ))
         );
         await step(attempt, "configuration", () => this.configureWorkspace(config));
-        if (!this.preparing) return { staleBackup: false };
+        if (!this.preparing) return;
         this.broadcastStatus(config.userId, "starting");
         await this.ensureRunning(attempt);
         const ready = await step(attempt, "workspace readiness check", () =>
           this.isWorkspaceReady(signal),
         );
-        if (ready) return { staleBackup: false };
+        if (ready) return;
         this.preparing = true;
-        const staleBackup = await step(attempt, "dependency restore", () =>
-          this.restore(backup, signal),
-        );
+        await step(attempt, "dependency restore", () => this.restore(config, signal));
         await step(attempt, "workspace ready marker", () =>
           this.markWorkspaceReady(signal),
         );
-        return { staleBackup };
       } catch (error) {
         if (!stall.signal.aborted) throw error;
         life.throwIfAborted();
@@ -442,7 +542,7 @@ export class Sandbox extends withWorkspaceContainer(
             this.container.running ? "running" : "stopped",
           );
           if (this.container.running)
-            this.ctx.waitUntil(this.logStore(config.sandboxKey));
+            this.ctx.waitUntil(this.logStore(config.sandboxKey, life));
         }
       }
     });
@@ -450,20 +550,22 @@ export class Sandbox extends withWorkspaceContainer(
     return start;
   }
 
-  private logStore(sandboxKey: string) {
+  private logStore(sandboxKey: string, life: AbortSignal) {
     return capture(this.container, ["stat", "-c", "%s", SANDBOX_STORE_PATH], {
-      signal: AbortSignal.timeout(2000),
+      signal: AbortSignal.any([life, AbortSignal.timeout(2000)]),
     }).then(
       (bytes) =>
         log.info("sandbox", "workspace store is on disk", {
           sandboxKey,
           bytes: Number(bytes),
         }),
-      (error) =>
+      (error) => {
+        if (life.aborted) return;
         log.warn("sandbox", "workspace store is not on disk", {
           sandboxKey,
           error: errorMessage(error),
-        }),
+        });
+      },
     );
   }
 
@@ -489,16 +591,32 @@ export class Sandbox extends withWorkspaceContainer(
     );
   }
 
-  private async restore(backup: Backup | null, signal: AbortSignal) {
-    if (!backup) return false;
+  private broadcastCommandJobs() {
+    this.ctx.waitUntil(
+      this.configuration()
+        .then(({ userId }) => broadcastToUser(this.env.UserData, userId, {
+          type: "sandbox.jobs-changed",
+          tenantId: userId,
+        }))
+        .catch(() => {}),
+    );
+  }
+
+  private async restore({ userId, sandboxKey }: SandboxConfiguration, signal: AbortSignal) {
+    const db = await getTenantDb(userId, this.env);
+    const row = await getSandboxRow(db, sandboxKey);
+    const backupJson = row?.backupJson;
+    if (!backupJson) return;
     try {
-      await restoreBackup(this.backups, this.env.BACKUP_BUCKET, backup, signal);
-      return false;
-    } catch (e) {
-      if (e instanceof BackupGoneError) return true;
-      throw new Error(
-        `workbench restore failed, will retry on next access: ${errorMessage(e)}`,
+      await restoreBackup(
+        this.container, this.backups, this.env.BACKUP_BUCKET, JSON.parse(backupJson), signal,
       );
+    } catch (e) {
+      if (!(e instanceof BackupGoneError))
+        throw new Error(
+          `workbench restore failed, will retry on next access: ${errorMessage(e)}`,
+        );
+      await setSandboxBackup(db, row, null).catch(() => {});
     }
   }
 
@@ -540,6 +658,7 @@ export class Sandbox extends withWorkspaceContainer(
 
   private async terminateContainer() {
     const container = this.container;
+    if (!container.running) return;
     try {
       await waitFor(container.destroy(), AbortSignal.timeout(CONTAINER_DESTROY_TIMEOUT_MS));
     } catch (error) {
@@ -559,28 +678,36 @@ export class Sandbox extends withWorkspaceContainer(
 
   private async destroyContainer(discardWorkspace: boolean, saveSnapshot: boolean) {
     const deadline = Date.now() + WORKSPACE_SAVE_TIMEOUT_MS;
-    this.life.abort(new Error(SANDBOX_STOPPING_MESSAGE));
+    const reason = new Error(SANDBOX_STOPPING_MESSAGE);
+    this.life.abort(reason);
     this.starting.clear();
     this.preparing = false;
     const config = await this.configuration().catch(() => null);
     const running = this.container.running;
+    const canSave = !this.workspaceLife.signal.aborted;
+    let snapshotKey: string | undefined;
     if (!saveSnapshot) await this.ctx.storage.delete(CONTAINER_SNAPSHOT_KEY);
     try {
-      if (config && !discardWorkspace) {
+      if (config && !discardWorkspace && canSave) {
         await this.closeWorkspace(config.sandboxKey, running, deadline);
+        this.workspaceLife.abort(reason);
         if (saveSnapshot && this.container.running) {
           await this.saveShutdownSnapshot(config, deadline);
-          if (SANDBOX_CONTAINER_SNAPSHOT && this.container.running)
-            await this.saveContainerSnapshot(config.sandboxKey);
+          if (SANDBOX_CONTAINER_SNAPSHOT) snapshotKey = config.sandboxKey;
         }
       }
     } finally {
-      const cpu = await waitFor(this.cpuSample(), AbortSignal.timeout(2000)).catch(() => null);
+      this.workspaceLife.abort(reason);
+      const cpu = canSave
+        ? await waitFor(this.cpuSample(), AbortSignal.timeout(2000)).catch(() => null)
+        : null;
+      if (snapshotKey && this.container.running) await this.saveContainerSnapshot(snapshotKey);
       const settlement = waitFor(
         this.usage.close(running ? Date.now() : undefined, cpu),
         AbortSignal.timeout(SHUTDOWN_STEP_TIMEOUT_MS),
       );
       const [compute, billing] = await Promise.allSettled([this.terminateContainer(), settlement]);
+      if (compute.status === "fulfilled") await this.refreshActiveCommandJobs();
       if (compute.status === "fulfilled" && billing.status === "fulfilled")
         await this.ctx.storage.deleteAlarm();
       else await this.scheduleBilling();
@@ -601,30 +728,366 @@ export class Sandbox extends withWorkspaceContainer(
     await this.ctx.storage.deleteAll();
   }
 
-  async execStream(
-    command: string,
-    options?: { cwd?: string; timeout?: number },
-  ) {
-    await this.ensureRunning();
-    this.executions++;
-    try {
-      return await execStream(
-        this.container,
-        command,
-        {
-          ...options,
-          cwd: options?.cwd ?? WORKSPACE_ROOT,
-        },
-        () => this.syncWorkspace(),
-        () => {
-          this.executions--;
-          this.ctx.waitUntil(this.usage.touch(Date.now()));
-        },
-      );
-    } catch (error) {
-      this.executions--;
-      throw error;
+  async execStream(command: string, options: SandboxExecOptions) {
+    const { id, agentTaskId, waitMs } = options.job;
+    await this.startCommandJob(id, agentTaskId, command, options);
+    return streamCommandJob(
+      emptyCommandJob(id, { command, startedAt: Date.now() }, "running"),
+      async () => {
+        const result = await this.sandboxCommandJob(agentTaskId, id);
+        if (!result) throw new Error("Sandbox job not found");
+        return result;
+      },
+      () => this.sandboxCommandJob(agentTaskId, id, true),
+      Math.min(COMMAND_JOB_MAX_WAIT_MS, Math.max(0, waitMs)),
+    );
+  }
+
+  private async activeCommandJobs(storage: Pick<DurableObjectStorage, "get"> = this.ctx.storage) {
+    return (await storage.get<Record<string, string>>(ACTIVE_COMMAND_JOBS_KEY)) ?? {};
+  }
+
+  private async finishedCommandJobs(storage: Pick<DurableObjectStorage, "get">) {
+    const stored = (await storage.get<(SandboxJobSummary | string)[]>(FINISHED_COMMAND_JOBS_KEY)) ?? [];
+    return stored.filter((job): job is SandboxJobSummary => typeof job !== "string");
+  }
+
+  async listSandboxCommandJobs(agentTaskId?: string): Promise<SandboxJobSummary[]> {
+    const jobs = await this.ctx.storage.transaction(async (storage) => {
+      const ids = Object.values(await this.activeCommandJobs(storage));
+      const records = ids.length
+        ? await storage.get<CommandJobRecord>(ids.map(commandJobKey))
+        : new Map<string, CommandJobRecord>();
+      const running = ids.flatMap((id) => {
+        const record = records.get(commandJobKey(id));
+        return record ? [summarizeCommandJob(id, record)] : [];
+      }).sort((a, b) => b.startedAt - a.startedAt);
+      const recent = (await this.finishedCommandJobs(storage)).reverse();
+      return [...running, ...recent].filter((job) => !agentTaskId || job.agentTaskId === agentTaskId);
+    });
+    const active = jobs.filter((job) =>
+      commandJobPending(job) && !this.starting.has(commandJobLaunchKey(job.jobId)),
+    );
+    if (active.length) {
+      this.ctx.waitUntil(Promise.allSettled(active.map(({ jobId }) => this.readSandboxCommandJob(jobId))));
     }
+    return jobs;
+  }
+
+  async sandboxCommandJobOutput(id: string): Promise<SandboxJobOutput | null> {
+    const job = await this.readSandboxCommandJob(id);
+    if (!job) return null;
+    return {
+      status: job.status,
+      stdout: stripAnsi(job.stdout),
+      stderr: stripAnsi(job.stderr),
+      truncated: job.truncated,
+    };
+  }
+
+  private async refreshActiveCommandJobs() {
+    await Promise.allSettled(
+      Object.values(await this.activeCommandJobs()).map((id) => this.readSandboxCommandJob(id)),
+    );
+  }
+
+  async stopSandboxCommandJob(id: string): Promise<SandboxJobSummary | null> {
+    const life = this.life.signal;
+    const record = await this.requestCommandJobCancellation(id, { stoppedByUser: true });
+    if (!record) return null;
+    if (!record.result && this.isRunning(life)) {
+      this.ctx.waitUntil(readCommandJob(this.container, id, "cancel", life).catch((error) => {
+        if (this.isRunning(life))
+          log.warn("sandbox", "command stop signal failed", { jobId: id, error: errorMessage(error) });
+      }));
+    }
+    return summarizeCommandJob(id, record);
+  }
+
+  private async requestCommandJobCancellation(
+    id: string,
+    options: { agentTaskId?: string; stoppedByUser?: true },
+  ) {
+    const key = commandJobKey(id);
+    const cancellation = await this.ctx.storage.transaction(async (storage) => {
+      const record = await storage.get<CommandJobRecord>(key);
+      if (!record || (options.agentTaskId && record.agentTaskId !== options.agentTaskId)) return null;
+      if (record.result || (record.cancelRequested && (!options.stoppedByUser || record.stoppedByUser)))
+        return { record, changed: false };
+      const updated: CommandJobRecord = {
+        ...record,
+        cancelRequested: true,
+        ...(options.stoppedByUser ? { stoppedByUser: true } : {}),
+      };
+      await storage.put(key, updated);
+      return { record: updated, changed: true };
+    });
+    if (cancellation?.changed) this.broadcastCommandJobs();
+    return cancellation?.record ?? null;
+  }
+
+  private async updateInactivityTimeout(life = this.life.signal) {
+    if (!this.isRunning(life)) return;
+    const keys = Object.entries(await this.activeCommandJobs())
+      .filter(([slot]) => !slot.startsWith(SERVER_JOB_PREFIX))
+      .map(([, id]) => commandJobKey(id));
+    const records = keys.length ? await this.ctx.storage.get<CommandJobRecord>(keys) : new Map<string, CommandJobRecord>();
+    const nextDeadline = Math.max(Date.now(), ...[...records.values()].map((job) => job.deadline ?? 0));
+    if (this.isRunning(life))
+      await this.container.setInactivityTimeout(SANDBOX_IDLE_TIMEOUT_MS + Math.max(0, nextDeadline - Date.now()));
+  }
+
+  private startCommandJob(
+    id: string,
+    agentTaskId: string,
+    command: string,
+    options: SandboxExecOptions,
+  ) {
+    const key = commandJobKey(id);
+    const life = this.lifeForStart();
+    return this.shareStart(key, async () => {
+      const existing = await this.ctx.storage.get<CommandJobRecord>(key);
+      if (existing) {
+        if (existing.agentTaskId !== agentTaskId || existing.command !== command)
+          throw new Error("Sandbox job ID belongs to another command");
+        return;
+      }
+
+      life.throwIfAborted();
+      await this.ensureRunning();
+      life.throwIfAborted();
+      const timeoutMs = Math.min(COMMAND_JOB_MAX_MS, Math.max(1000, options.timeout ?? 300_000));
+      const startedAt = Date.now();
+      const record: CommandJobRecord = { agentTaskId, command, startedAt, deadline: startedAt + timeoutMs };
+      await this.launchJob(id, record, options.cwd ?? WORKSPACE_ROOT, life);
+    });
+  }
+
+  private launchJob(id: string, record: CommandJobRecord, cwd: string, life: AbortSignal) {
+    const slot = commandJobSlot(record);
+    return this.shareStart(commandJobLaunchKey(id), async () => {
+      await this.ctx.storage.transaction(async (storage) => {
+        const active = await this.activeCommandJobs(storage);
+        life.throwIfAborted();
+        if (active[slot])
+          throw new Error(`Sandbox job ${active[slot]} is still running. Check it with sandbox_job.`);
+        await storage.put({
+          [commandJobKey(id)]: record,
+          [ACTIVE_COMMAND_JOBS_KEY]: { ...active, [slot]: id },
+        });
+      });
+      const key = commandJobKey(id);
+      try {
+        if (record.deadline !== null) await this.updateInactivityTimeout(life);
+        const stored = await this.ctx.storage.get<CommandJobRecord | Record<string, string>>(
+          [key, ACTIVE_COMMAND_JOBS_KEY],
+        );
+        const reserved = stored.get(key) as CommandJobRecord | undefined;
+        const active = stored.get(ACTIVE_COMMAND_JOBS_KEY) as Record<string, string> | undefined;
+        if (!reserved || reserved.result || active?.[slot] !== id) return;
+        if (reserved.cancelRequested) {
+          await this.finishCommandJob(id, reserved, emptyCommandJob(id, reserved, "cancelled"));
+          return;
+        }
+        if (!this.isRunning(life)) throw new Error("the sandbox is not running");
+      } catch (error) {
+        if (life.aborted) return;
+        await this.finishCommandJob(
+          id, record, emptyCommandJob(id, record, "failed", `Could not start the command: ${errorMessage(error)}`),
+        );
+        this.ctx.waitUntil(this.updateInactivityTimeout(life).catch(() => {}));
+        return;
+      }
+      try {
+        const timeoutMs = record.deadline === null ? 0 : record.deadline - record.startedAt;
+        await launchCommandJob(this.container, id, record.command, cwd, timeoutMs, life);
+      } catch (error) {
+        if (life.aborted) return;
+        const launchError = errorMessage(error);
+        log.warn("sandbox", "command job launch was not confirmed", { jobId: id, error: launchError });
+        await this.ctx.storage.transaction(async (storage) => {
+          const current = await storage.get<CommandJobRecord>(key);
+          if (current && !current.result) await storage.put(key, { ...current, launchError });
+        });
+      }
+      this.broadcastCommandJobs();
+    });
+  }
+
+  sandboxCommandJob(agentTaskId: string, id: string, cancel = false) {
+    return this.readSandboxCommandJob(id, { agentTaskId, cancel });
+  }
+
+  private async readSandboxCommandJob(
+    id: string,
+    { agentTaskId, cancel }: { agentTaskId?: string; cancel?: boolean } = {},
+  ) {
+    const life = this.life.signal;
+    const key = commandJobKey(id);
+    const record = cancel
+      ? await this.requestCommandJobCancellation(id, { agentTaskId })
+      : await this.ctx.storage.get<CommandJobRecord>(key);
+    if (!record || (agentTaskId !== undefined && record.agentTaskId !== agentTaskId)) return null;
+    if (record.result) return record.result;
+    if (cancel && this.isRunning(life)) await readCommandJob(this.container, id, "cancel", life).catch((error) => {
+      if (this.isRunning(life)) throw error;
+    });
+
+    return this.shareStart(`${key}:read`, async () => {
+      const current = cancel ? await this.ctx.storage.get<CommandJobRecord>(key) ?? record : record;
+      if (current.result) return current.result;
+      const now = Date.now();
+      const deadline = current.deadline === null ? Infinity : current.deadline + COMMAND_JOB_STALE_MS;
+      const stale = (updatedAt: number) => now - updatedAt >= COMMAND_JOB_STALE_MS || now > deadline;
+      const launching = this.starting.has(commandJobLaunchKey(id));
+      const reading = current.exit || !this.isRunning(life)
+        ? null
+        : await readCommandJob(
+            this.container, id, current.cancelRequested ? "cancel" : "read", life,
+          ).catch((error) => {
+            if (this.isRunning(life) && now <= deadline) throw error;
+            return null;
+          });
+      let state = current.exit ?? reading?.state ?? null;
+      const view = (status: SandboxCommandJob["status"], error = state?.error): SandboxCommandJob => ({
+        kind: "sandbox",
+        command: current.command,
+        jobId: id,
+        status,
+        exitCode: commandJobPending({ status }) ? null : state?.exitCode ?? null,
+        stdout: state?.stdout ?? "",
+        stderr: state?.stderr ?? "",
+        truncated: state?.truncated ?? false,
+        durationMs: Math.max(
+          0, (commandJobPending({ status }) ? now : state?.updatedAt ?? now) - current.startedAt,
+        ),
+        ...(error ? { error } : {}),
+        ...(current.stoppedByUser ? { stoppedByUser: true } : {}),
+      });
+      const pending = view(current.cancelRequested ? "stopping" : "running");
+      if (!this.container.running)
+        return this.closeCommandJob(id, current, view(
+          "failed",
+          state && !commandJobPending(state)
+            ? "Sandbox stopped before the command's files were saved"
+            : "Sandbox stopped before the command result was collected",
+        ), life);
+      if (life.aborted) return view("stopping");
+
+      if (!state || commandJobPending(state)) {
+        if (launching || !reading) return pending;
+        if (reading.alive) {
+          if (stale(state?.updatedAt ?? current.startedAt) && (current.cancelRequested || now > deadline))
+            this.ctx.waitUntil(readCommandJob(this.container, id, "kill", life).catch(() => {}));
+          return pending;
+        }
+        if (!state && !stale(current.startedAt)) return pending;
+        if (!state && !current.cancelRequested &&
+          !(await readCommandJob(this.container, id, "cancel", life).then(() => true, () => false)))
+          return pending;
+        state = {
+          stdout: "", stderr: "", truncated: false,
+          ...state,
+          exitCode: null,
+          updatedAt: now,
+          ...(current.cancelRequested ? { status: "cancelled" } : {
+            status: "failed",
+            error: state || !current.launchError
+              ? "Sandbox command ended without reporting a result"
+              : `Sandbox command did not start: ${current.launchError}`,
+          }),
+        };
+      }
+
+      const exit = state;
+      if (!current.exit) await this.ctx.storage.transaction(async (storage) => {
+        const latest = await storage.get<CommandJobRecord>(key);
+        if (latest && !latest.result) await storage.put(key, { ...latest, exit });
+      });
+      const saved = await Promise.race([
+        this.saveCommandJob(id, current, view(exit.status), life),
+        wait(COMMAND_JOB_SAVE_GRACE_MS).then(() => null),
+      ]);
+      return saved ?? pending;
+    });
+  }
+
+  private saveCommandJob(
+    id: string,
+    record: CommandJobRecord,
+    exited: SandboxCommandJob,
+    life: AbortSignal,
+  ) {
+    const saving = this.shareStart(`${commandJobKey(id)}:save`, async () => {
+      let result = exited;
+      try {
+        await this.syncWorkspace(life);
+        if (!this.isRunning(life)) throw new Error("Sandbox stopped");
+      } catch (error) {
+        result = {
+          ...result,
+          status: "failed",
+          error: `Could not confirm workspace sync: ${errorMessage(error)}`,
+        };
+      }
+      return this.closeCommandJob(id, record, result, life);
+    });
+    this.ctx.waitUntil(saving.catch(() => {}));
+    return saving;
+  }
+
+  private async closeCommandJob(
+    id: string,
+    record: CommandJobRecord,
+    result: SandboxCommandJob,
+    life: AbortSignal,
+  ) {
+    const saved = await this.finishCommandJob(id, record, result);
+    if (this.isRunning(life)) {
+      this.ctx.waitUntil(removeCommandJob(this.container, id, life).catch(() => {}));
+      this.ctx.waitUntil(this.updateInactivityTimeout(life).catch(() => {}));
+    }
+    this.ctx.waitUntil(this.usage.touch(Date.now()).catch(() => {}));
+    return saved;
+  }
+
+  private async finishCommandJob(id: string, record: CommandJobRecord, result: SandboxCommandJob) {
+    const job = await this.ctx.storage.transaction(async (storage) => {
+      const key = commandJobKey(id);
+      const current = await storage.get<CommandJobRecord>(key);
+      if (current?.result) return current.result;
+      const { exit: _exit, launchError: _launchError, ...kept } = current ?? record;
+      const saved: CommandJobRecord = {
+        ...kept,
+        result: {
+          ...result,
+          ...(current?.stoppedByUser ? { stoppedByUser: true as const } : {}),
+        },
+      };
+      const active = await this.activeCommandJobs(storage);
+      const slot = commandJobSlot(record);
+      if (active[slot] === id) delete active[slot];
+      const finished = await this.finishedCommandJobs(storage);
+      finished.push(summarizeCommandJob(id, saved));
+      const evicted = finished.splice(0, Math.max(0, finished.length - 32)).map((job) =>
+        commandJobKey(job.jobId),
+      );
+      const old = evicted.length
+        ? await storage.get<CommandJobRecord>(evicted)
+        : new Map<string, CommandJobRecord>();
+      await storage.put({
+        ...Object.fromEntries([...old].flatMap(([oldKey, job]) => job.result ? [[oldKey, {
+          ...job,
+          result: { ...job.result, stdout: "", stderr: "", truncated: true },
+        }]] : [])),
+        [ACTIVE_COMMAND_JOBS_KEY]: active,
+        [FINISHED_COMMAND_JOBS_KEY]: finished,
+        [key]: saved,
+      });
+      return saved.result!;
+    });
+    this.broadcastCommandJobs();
+    return job;
   }
 
   async fetch(request: Request) {
@@ -640,7 +1103,7 @@ export class Sandbox extends withWorkspaceContainer(
       () => deadline.abort(new Error(SANDBOX_NOT_READY_MESSAGE)),
       TERMINAL_OPEN_TIMEOUT_MS,
     );
-    const { signal } = deadline;
+    const signal = AbortSignal.any([deadline.signal, life]);
     try {
       await waitFor(authorize(), signal);
       life.throwIfAborted();
@@ -651,26 +1114,34 @@ export class Sandbox extends withWorkspaceContainer(
         authorize,
         beforeOpen: () => life.throwIfAborted(),
         signal,
+        lifetime: life,
         touch: () => this.usage.touch(Date.now()),
-        synchronize: () => this.syncWorkspace(),
+        synchronize: () => this.syncWorkspace(life),
       }), signal);
     } catch (error) {
-      if (signal.aborted) throw new Error(SANDBOX_NOT_READY_MESSAGE);
+      if (deadline.signal.aborted) throw new Error(SANDBOX_NOT_READY_MESSAGE);
       throw error;
     } finally {
       clearTimeout(timeout);
     }
   }
 
-  async createBackup(options: { ttl: number }): Promise<Backup> {
-    await this.ensureRunning();
-    return this.backupDirectory(options.ttl);
+  async createBackup(options: { ttl: number }): Promise<Backup | null> {
+    const life = this.life.signal;
+    if (!this.isRunning(life) || this.preparing) return null;
+    try {
+      if (!(await this.isWorkspaceReady(life)) || !this.isRunning(life)) return null;
+      await this.syncWorkspace(life);
+      return this.isRunning(life) ? await this.backupDirectory(options.ttl, life) : null;
+    } catch (error) {
+      if (!this.isRunning(life) || isSandboxSyncClosed(error)) return null;
+      throw error;
+    }
   }
 
-  private async backupDirectory(ttl: number, signal?: AbortSignal): Promise<Backup> {
+  private async backupDirectory(ttl: number, signal?: AbortSignal): Promise<Backup | null> {
     signal?.throwIfAborted();
-    if (!(await this.isWorkspaceReady(signal)))
-      throw new Error("Sandbox dependencies are not restored");
+    if (!this.container.running || !(await this.isWorkspaceReady(signal))) return null;
     await capture(this.container, ["mkdir", "-p", SANDBOX_LOCAL_DIR], { signal });
     return saveBackup(
       this.backups,
@@ -682,6 +1153,7 @@ export class Sandbox extends withWorkspaceContainer(
   }
 
   async startServer(options: {
+    agentTaskId: string;
     command: string;
     cwd?: string;
     port: number;
@@ -690,49 +1162,81 @@ export class Sandbox extends withWorkspaceContainer(
     this.checkPort(options.port);
     const key = `server-${options.port}`;
     const cwd = options.cwd ?? WORKSPACE_ROOT;
-    return this.shareStart(key, async () => {
+    const life = this.lifeForStart();
+    const dir = `${SANDBOX_STATE_DIR}/servers/${options.port}`;
+    const spec = processSpec(cwd, options.command);
+    const server = await this.shareStart(key, async () => {
       await this.ensureRunning();
-      const dir = `${SANDBOX_STATE_DIR}/servers/${options.port}`;
-      const spec = processSpec(cwd, options.command);
-      const owner = await runningProcess(this.container, dir);
-      if (owner && owner !== spec)
-        return {
-          processId: key,
-          status: "port_in_use",
-          ready: false,
-          logsTail: `Port ${options.port} is already used by another server (${owner}). Pick a different port.`,
-        };
-      await startProcess(
-        this.container,
-        dir,
-        ["bash", "-lc", options.command],
-        cwd,
-        spec,
-      );
-      let ready = false;
-      const deadline = Date.now() + options.readyTimeoutMs;
-      while (Date.now() < deadline) {
-        try {
-          const response = await this.container
-            .getTcpPort(options.port)
-            .fetch("http://server/", { signal: AbortSignal.timeout(1000) });
-          await response.body?.cancel();
-          ready = true;
-          break;
-        } catch {
-          await wait();
+      const activeId = (await this.activeCommandJobs())[serverJobSlot(options.port)];
+      if (activeId) {
+        const record = await this.ctx.storage.get<CommandJobRecord>(commandJobKey(activeId));
+        const job = await this.readSandboxCommandJob(activeId);
+        if (record?.server && job && commandJobPending(job)) {
+          return {
+            spec: processSpec(record.server.cwd, record.command),
+            jobId: activeId,
+            agentTaskId: record.agentTaskId,
+          };
         }
       }
-      const [status, ...logs] = (
-        await processStatus(this.container, dir)
-      ).split("\n");
-      return { processId: key, status, ready, logsTail: logs.join("\n") };
+
+      const legacySpec = await runningProcess(this.container, dir, life);
+      if (legacySpec) return { spec: legacySpec, jobId: null, agentTaskId: null };
+
+      const jobId = crypto.randomUUID();
+      await this.launchJob(jobId, {
+        agentTaskId: options.agentTaskId,
+        command: options.command,
+        startedAt: Date.now(),
+        deadline: null,
+        server: { port: options.port, cwd },
+      }, cwd, life);
+      return { spec, jobId, agentTaskId: options.agentTaskId };
     });
+
+    if (server.spec !== spec) {
+      return {
+        processId: key,
+        status: "port_in_use",
+        ready: false,
+        logsTail: `Port ${options.port} is already used by another server (${server.spec}). Pick a different port.`,
+      };
+    }
+    let ready = false;
+    const deadline = Date.now() + options.readyTimeoutMs;
+    while (Date.now() < deadline) {
+      life.throwIfAborted();
+      try {
+        const response = await this.container
+          .getTcpPort(options.port)
+          .fetch("http://server/", { signal: AbortSignal.any([life, AbortSignal.timeout(1000)]) });
+        await response.body?.cancel();
+        ready = true;
+        break;
+      } catch {
+        await wait();
+      }
+    }
+    life.throwIfAborted();
+    if (server.jobId) {
+      const job = await this.readSandboxCommandJob(server.jobId);
+      const status = job?.status ?? "exited";
+      return {
+        processId: key,
+        ...(server.agentTaskId === options.agentTaskId ? { jobId: server.jobId } : {}),
+        status,
+        ready: ready && status === "running",
+        logsTail: [job?.stdout, job?.stderr, job?.error].filter(Boolean).join("\n").slice(-2000),
+      };
+    }
+    const [status, ...logs] = (await processStatus(this.container, dir, life)).split("\n");
+    return { processId: key, status, ready, logsTail: logs.join("\n") };
   }
 
   async openTunnel(port: number) {
     this.checkPort(port);
     return this.shareStart(`tunnel-${port}`, async () => {
+      const life = this.lifeForStart();
       await this.ensureRunning();
       const dir = `${SANDBOX_STATE_DIR}/tunnels/${port}`;
       await startProcess(this.container, dir, [
@@ -741,10 +1245,10 @@ export class Sandbox extends withWorkspaceContainer(
         "--no-autoupdate",
         "--url",
         `http://localhost:${port}`,
-      ]);
+      ], undefined, "", life);
       const deadline = Date.now() + 30_000;
       while (Date.now() < deadline) {
-        const status = await connectedTunnelUrl(this.container, dir);
+        const status = await connectedTunnelUrl(this.container, dir, life);
         if (status) return status.split("\n")[0];
         await wait();
       }

@@ -14,6 +14,7 @@ export async function openTerminal(
     authorize: () => Promise<void>;
     beforeOpen: () => void;
     signal?: AbortSignal;
+    lifetime?: AbortSignal;
   },
 ): Promise<Response> {
   if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
@@ -73,9 +74,11 @@ export async function openTerminal(
   let touchedAt = 0;
   let syncedAt = 0;
   let pendingSync: Promise<void> | undefined;
-  const synchronize = () =>
-    (pendingSync ??= authorize()
+  const synchronize = () => {
+    if (options.lifetime?.aborted) return Promise.resolve();
+    return (pendingSync ??= authorize()
       .then(async () => {
+        if (options.lifetime?.aborted) return;
         syncedAt = Date.now();
         if (touchedAt < inputAt) {
           touchedAt = syncedAt;
@@ -86,6 +89,7 @@ export async function openTerminal(
       .finally(() => {
         pendingSync = undefined;
       }));
+  };
   const interval = setInterval(() => {
     const now = Date.now();
     if (now - inputAt >= QUIET_AFTER_MS && now - syncedAt < QUIET_SYNC_INTERVAL_MS)
@@ -95,6 +99,17 @@ export async function openTerminal(
         server.close(1011, "Workspace synchronization failed");
     });
   }, SYNC_INTERVAL_MS);
+  const stopTerminal = () => {
+    if (server.readyState === WebSocket.OPEN) server.close(1000, "Sandbox stopped");
+    closeTerminal();
+  };
+  const closeTerminal = () => {
+    clearInterval(interval);
+    options.lifetime?.removeEventListener("abort", stopTerminal);
+    disconnect();
+  };
+  options.lifetime?.addEventListener("abort", stopTerminal, { once: true });
+  if (options.lifetime?.aborted) stopTerminal();
   server.addEventListener("message", (event) => {
     void authorize()
       .then(async () => {
@@ -119,8 +134,8 @@ export async function openTerminal(
       })
       .catch(rejectAccess);
   });
-  server.addEventListener("close", disconnect);
-  server.addEventListener("error", disconnect);
+  server.addEventListener("close", closeTerminal);
+  server.addEventListener("error", closeTerminal);
   const forward = async () => {
     try {
       for await (const bytes of process.stdout!) {
@@ -134,8 +149,7 @@ export async function openTerminal(
       if (server.readyState === WebSocket.OPEN)
         server.close(1011, "Terminal disconnected");
     } finally {
-      clearInterval(interval);
-      disconnect();
+      closeTerminal();
       try {
         if (!accessRevoked) await synchronize();
       } finally {

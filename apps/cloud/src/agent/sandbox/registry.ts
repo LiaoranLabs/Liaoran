@@ -57,30 +57,39 @@ export async function deleteBackupObjects(
 
 export async function setSandboxBackup(
   db: TenantDb,
-  sandboxKey: string,
+  row: Pick<SandboxRow, "sandboxKey" | "createdAt" | "backupJson">,
   backupJson: string | null,
-  previous: string | null,
 ): Promise<boolean> {
-  const expected = previous === null
+  const expected = row.backupJson === null
     ? isNull(sandboxes.backupJson)
-    : eq(sandboxes.backupJson, previous);
+    : eq(sandboxes.backupJson, row.backupJson);
   const [updated] = await db
     .update(sandboxes)
     .set({ backupJson })
-    .where(and(eq(sandboxes.sandboxKey, sandboxKey), expected))
+    .where(and(
+      eq(sandboxes.sandboxKey, row.sandboxKey),
+      eq(sandboxes.createdAt, row.createdAt),
+      expected,
+    ))
     .returning({ sandboxKey: sandboxes.sandboxKey });
   return updated != null;
 }
 
-export async function dropBackup(
+export async function removeSandboxRow(
   env: Pick<Env, "BACKUP_BUCKET">,
   db: TenantDb,
   sandboxKey: string,
 ): Promise<void> {
-  const row = await getSandboxRow(db, sandboxKey).catch(() => null);
-  if (!row?.backupJson) return;
-  if (await setSandboxBackup(db, sandboxKey, null, row.backupJson))
-    await deleteBackupObjects(env, row.backupJson);
+  const [removed] = await db
+    .delete(sandboxes)
+    .where(eq(sandboxes.sandboxKey, sandboxKey))
+    .returning({ backupJson: sandboxes.backupJson });
+  forgetSandboxTouch(sandboxKey);
+  await deleteBackupObjects(env, removed?.backupJson ?? null);
+}
+
+export function forgetSandboxTouch(sandboxKey: string) {
+  lastTouchAt.delete(sandboxKey);
 }
 
 export async function listSandboxes(db: TenantDb): Promise<SandboxRow[]> {
@@ -100,14 +109,6 @@ export async function getSandboxRow(
     .where(eq(sandboxes.sandboxKey, sandboxKey))
     .limit(1);
   return (rows[0] as SandboxRow | undefined) ?? null;
-}
-
-export async function deleteSandboxRow(
-  db: TenantDb,
-  sandboxKey: string,
-): Promise<void> {
-  lastTouchAt.delete(sandboxKey);
-  await db.delete(sandboxes).where(eq(sandboxes.sandboxKey, sandboxKey));
 }
 
 export async function listExpiredSandboxes(
