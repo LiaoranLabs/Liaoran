@@ -39,10 +39,23 @@ export interface SandboxJobOutput {
   truncated: boolean;
 }
 
+export interface SandboxStartProgress {
+  stage: "container" | "upload" | "download" | "dependencies";
+  fraction?: number;
+}
+
+export const SANDBOX_START_STAGE_LABEL_KEYS = {
+  container: "sandbox.start.container",
+  upload: "sandbox.start.upload",
+  download: "sandbox.start.download",
+  dependencies: "sandbox.start.dependencies",
+} as const satisfies Record<SandboxStartProgress["stage"], string>;
+
 export interface SandboxStatus {
   status: "none" | "starting" | "running" | "stopping" | "stopped";
   hasSnapshot: boolean;
   lastUsedAt: string | null;
+  progress?: SandboxStartProgress;
 }
 
 export type SandboxRunState = Exclude<SandboxStatus["status"], "none">;

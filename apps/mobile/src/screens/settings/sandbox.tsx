@@ -1,6 +1,7 @@
 import {
   isSandboxUp,
   SANDBOX_JOB_STATUS_LABEL_KEYS,
+  SANDBOX_START_STAGE_LABEL_KEYS,
   SANDBOX_STATUS_LABEL_KEYS,
   type SandboxJobOutput,
 } from "@liaoran/shared/agent/sandbox-tools";
@@ -112,6 +113,9 @@ export default function SandboxSettingsScreen() {
   const s = status.data;
   const sandboxStatus = s?.status ?? "none";
   const stopping = sandboxStatus === "stopping" || stop.isPending;
+  const startPercent = s?.progress?.fraction === undefined
+    ? undefined
+    : Math.round(s.progress.fraction * 100);
   const details = s?.lastUsedAt
     ? [
         `${t("sandbox.settings.lastUsed")} ${new Date(s.lastUsedAt).toLocaleString()}`,
@@ -154,6 +158,30 @@ export default function SandboxSettingsScreen() {
               </Text>
             </View>
             <Text className="text-muted-foreground text-xs">{details}</Text>
+            {sandboxStatus === "starting" && (
+              <View
+                className="gap-1"
+                accessibilityRole="progressbar"
+                accessibilityValue={
+                  startPercent === undefined ? undefined : { min: 0, max: 100, now: startPercent }
+                }
+              >
+                <View className="flex-row justify-between">
+                  <Text className="text-muted-foreground text-xs">
+                    {t(SANDBOX_START_STAGE_LABEL_KEYS[s?.progress?.stage ?? "container"])}
+                  </Text>
+                  {startPercent !== undefined && (
+                    <Text className="text-muted-foreground text-xs">{startPercent}%</Text>
+                  )}
+                </View>
+                <View className="h-1 overflow-hidden rounded-full bg-muted">
+                  <View
+                    className={`h-full rounded-full ${startPercent === undefined ? "bg-primary/40" : "bg-primary"}`}
+                    style={{ width: `${startPercent ?? 100}%` }}
+                  />
+                </View>
+              </View>
+            )}
             {sandboxStatus !== "none" && (
               <View className="flex-row gap-2">
                 {(isSandboxUp(sandboxStatus) || stopping) && (

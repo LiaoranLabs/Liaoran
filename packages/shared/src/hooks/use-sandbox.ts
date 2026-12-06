@@ -8,6 +8,7 @@ import {
   type SandboxJobOutput,
   type SandboxJobSummary,
   type SandboxRunState,
+  type SandboxStartProgress,
   type SandboxStatus,
 } from "../agent/sandbox-tools.ts";
 import type { HttpClient } from "../http/types.ts";
@@ -129,10 +130,11 @@ export function useSandboxJobOutput({
 export function applySandboxStatusEvent(
   queryClient: QueryClient,
   status: SandboxRunState,
+  progress?: SandboxStartProgress,
 ) {
   const current = queryClient.getQueryData<SandboxStatus>(SANDBOX_STATUS_KEY);
   if (current && status !== "stopped")
-    queryClient.setQueryData(SANDBOX_STATUS_KEY, { ...current, status });
+    queryClient.setQueryData(SANDBOX_STATUS_KEY, { ...current, status, progress });
   else queryClient.invalidateQueries({ queryKey: SANDBOX_STATUS_KEY });
 }
 

@@ -34,6 +34,7 @@ function fixture(t, { backup, sync, settle, destroy, openTerminal, cold, restore
   const deleted = [];
   const restored = [];
   const removedWhile = [];
+  const stages = [];
   const { Sandbox } = load("cloud/src/agent/sandbox/do.ts", {
     "@cloudflare/sandbox": {},
     "@cloudflare/computer/backends/container": {
@@ -110,7 +111,10 @@ function fixture(t, { backup, sync, settle, destroy, openTerminal, cold, restore
     isWorkspaceReady: async () => ready,
     backupDirectory: backup ?? (async () => ({ id: "new" })),
     cpuSample: async () => null,
-    broadcastStatus: (_userId, status) => events.push(status),
+    broadcastStatus: (_userId, status, progress) => {
+      events.push(status);
+      if (progress) stages.push(progress);
+    },
   });
   Object.defineProperty(sandbox, "container", { value: {
     get running() { return running; },
@@ -125,7 +129,7 @@ function fixture(t, { backup, sync, settle, destroy, openTerminal, cold, restore
     monitor: async () => {},
     snapshotContainer: async ({ name }) => ({ id: `snapshot-${stored.size}`, size: 1, name }),
   } });
-  return { sandbox, advance, events, deleted, destroyed: destroyed.promise, restored, removedWhile, backup: () => backupJson && JSON.parse(backupJson).id, alarm: () => alarm, stored };
+  return { sandbox, advance, events, deleted, destroyed: destroyed.promise, restored, removedWhile, stages, backup: () => backupJson && JSON.parse(backupJson).id, alarm: () => alarm, stored };
 }
 
 test("a stalled startup disconnects the old sync and a new preparation can finish", async (t) => {
@@ -168,6 +172,27 @@ test("a stalled start keeps its container metered so the next attempt resumes", 
   assert.deepEqual(samples, [[true], [true, startedAt]]);
   assert.deepEqual(f.events, ["starting", "cancel sync", "running"]);
   assert.equal(f.sandbox.runState(), "running");
+});
+
+test("a start reports its stage and how far the file copy has got, at most once a second per stage", async (t) => {
+  const f = fixture(t, {
+    cold: true,
+    sync: async (_key, _deadline, progress) => {
+      progress({ direction: "push", fraction: 0.25 });
+      progress({ direction: "push", fraction: 0.5 });
+      f.advance(1000);
+      progress({ direction: "push", fraction: 0.75 });
+      progress({ direction: "pull", fraction: 1 });
+    },
+  });
+  await f.sandbox.prepareWorkspace(f.sandbox.config);
+  assert.deepEqual(f.stages, [
+    { stage: "container" },
+    { stage: "upload", fraction: 0.25 },
+    { stage: "upload", fraction: 0.75 },
+    { stage: "download", fraction: 1 },
+  ]);
+  assert.equal(f.events.at(-1), "running");
 });
 
 test("a long sync that keeps reporting progress is not cut off", async (t) => {

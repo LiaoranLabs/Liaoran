@@ -59,7 +59,7 @@ function handleMessage(msg: WsServerMessage) {
     queryClient.invalidateQueries({ queryKey: ["notifications"] });
   }
   if (msg.type === "sandbox.status-changed") {
-    applySandboxStatusEvent(queryClient, msg.status);
+    applySandboxStatusEvent(queryClient, msg.status, msg.progress);
   }
   if (msg.type === "sandbox.jobs-changed") {
     void refreshSandboxJobs(queryClient, msg.tenantId);

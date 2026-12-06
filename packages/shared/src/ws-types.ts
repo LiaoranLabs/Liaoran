@@ -1,4 +1,4 @@
-import type { SandboxRunState } from "./agent/sandbox-tools";
+import type { SandboxRunState, SandboxStartProgress } from "./agent/sandbox-tools";
 import type {
   Comment,
   CommentWithAuthor,
@@ -93,4 +93,5 @@ export type WsServerMessage =
   | {
       type: "sandbox.status-changed";
       status: SandboxRunState;
+      progress?: SandboxStartProgress;
     };

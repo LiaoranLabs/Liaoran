@@ -8,7 +8,9 @@ import { SandboxJobsList } from "./sandbox-jobs-card";
 import { SandboxTerminal } from "./sandbox-terminal";
 import {
   SANDBOX_API,
+  SANDBOX_START_STAGE_LABEL_KEYS,
   SANDBOX_STATUS_LABEL_KEYS,
+  type SandboxStartProgress,
 } from "@liaoran/shared/agent/sandbox-tools";
 import { useSandboxActions, useSandboxStatus } from "@/hooks/use-sandbox";
 import { useI18n } from "@/lib/i18n";
@@ -25,6 +27,26 @@ function snapshotSandbox() {
     headers: scopedHeaders(),
     keepalive: true,
   }).catch(() => {});
+}
+
+function StartProgress({ progress }: { progress?: SandboxStartProgress }) {
+  const { t } = useI18n();
+  const label = t(SANDBOX_START_STAGE_LABEL_KEYS[progress?.stage ?? "container"]);
+  const percent = progress?.fraction === undefined ? undefined : Math.round(progress.fraction * 100);
+  return (
+    <div className="border-b border-border px-6 py-2">
+      <div className="flex items-center justify-between text-xs text-muted-foreground">
+        <span>{label}</span>
+        {percent !== undefined && <span className="tabular-nums">{percent}%</span>}
+      </div>
+      <progress
+        aria-label={label}
+        max={100}
+        value={percent}
+        className="mt-1 block h-1 w-full appearance-none overflow-hidden rounded-full bg-muted indeterminate:animate-pulse indeterminate:bg-primary/60 [&::-moz-progress-bar]:bg-primary [&::-webkit-progress-bar]:bg-transparent [&::-webkit-progress-value]:bg-primary [&::-webkit-progress-value]:transition-[width]"
+      />
+    </div>
+  );
 }
 
 export function WorkbenchPage({
@@ -125,6 +147,7 @@ export function WorkbenchPage({
           </Button>
         </div>
       </div>
+      {sandboxStatus === "starting" && <StartProgress progress={s?.progress} />}
       <div className="min-h-0 flex-1 p-4">
         <SandboxTerminal key={terminalGeneration} className="h-full" />
       </div>

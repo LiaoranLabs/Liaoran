@@ -89,7 +89,7 @@ export function invalidateByType(
     return;
   }
   if (msg.type === "sandbox.status-changed") {
-    applySandboxStatusEvent(queryClient, msg.status);
+    applySandboxStatusEvent(queryClient, msg.status, msg.progress);
     return;
   }
   if (msg.type === "sandbox.jobs-changed") {

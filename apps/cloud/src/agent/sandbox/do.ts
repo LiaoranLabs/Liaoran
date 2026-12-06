@@ -2,7 +2,7 @@ import { DirectoryBackup } from "@cloudflare/sandbox";
 import { withWorkspaceContainer } from "@cloudflare/computer/backends/container";
 import { getAgentByName } from "agents";
 import { DurableObject } from "cloudflare:workers";
-import type { UserWorkspace } from "../user-workspace";
+import type { SandboxSyncProgress, UserWorkspace } from "../user-workspace";
 import { getTenantDb } from "../../db";
 import { broadcastToUser } from "../../lib/broadcast";
 import { errorMessage, log } from "../../lib/log";
@@ -25,7 +25,12 @@ import {
 } from "./container-snapshot";
 import { recordSnapshot } from "./snapshot";
 import { getSandboxRow, removeSandboxRow, setSandboxBackup } from "./registry";
-import type { SandboxJobOutput, SandboxJobSummary, SandboxRunState } from "@liaoran/shared/agent/sandbox-tools";
+import type {
+  SandboxJobOutput,
+  SandboxJobSummary,
+  SandboxRunState,
+  SandboxStartProgress,
+} from "@liaoran/shared/agent/sandbox-tools";
 import {
   type Backup,
   BackupGoneError,
@@ -78,6 +83,7 @@ const FLUSH_STORE = [
 const READY_MARKER = `${SANDBOX_STATE_DIR}/.ready`;
 const WORKSPACE_START_STALL_MS = 90_000;
 const WORKSPACE_SAVE_TIMEOUT_MS = 45_000;
+const START_PROGRESS_INTERVAL_MS = 1000;
 const SHUTDOWN_STEP_TIMEOUT_MS = 5_000;
 const CONTAINER_DESTROY_TIMEOUT_MS = 10_000;
 const TERMINAL_OPEN_TIMEOUT_MS = 10_000;
@@ -140,7 +146,7 @@ interface SandboxConfiguration {
 interface StartAttempt {
   life: AbortSignal;
   signal: AbortSignal;
-  progress?: () => void;
+  progress?: (sync?: SandboxSyncProgress) => void;
   stage?: string;
 }
 
@@ -498,9 +504,16 @@ export class Sandbox extends withWorkspaceContainer(
     const start = this.shareStart("workspace", async () => {
       const stall = new AbortController();
       let watchdog: ReturnType<typeof setTimeout> | undefined;
-      const progress = () => {
+      let reported: { stage: string; at: number } | undefined;
+      const progress = (sync?: SandboxSyncProgress) => {
         clearTimeout(watchdog);
         watchdog = setTimeout(() => stall.abort(), WORKSPACE_START_STALL_MS);
+        if (!sync || !this.preparing || life.aborted) return;
+        const stage = sync.direction === "push" ? "upload" as const : "download" as const;
+        const now = Date.now();
+        if (reported?.stage === stage && now - reported.at < START_PROGRESS_INTERVAL_MS) return;
+        reported = { stage, at: now };
+        this.broadcastStatus(config.userId, "starting", { stage, fraction: sync.fraction });
       };
       const signal = AbortSignal.any([life, stall.signal]);
       const attempt: StartAttempt = { life, signal, progress };
@@ -513,13 +526,14 @@ export class Sandbox extends withWorkspaceContainer(
         );
         await step(attempt, "configuration", () => this.configureWorkspace(config));
         if (!this.preparing) return;
-        this.broadcastStatus(config.userId, "starting");
+        this.broadcastStatus(config.userId, "starting", { stage: "container" });
         await this.ensureRunning(attempt);
         const ready = await step(attempt, "workspace readiness check", () =>
           this.isWorkspaceReady(signal),
         );
         if (ready) return;
         this.preparing = true;
+        this.broadcastStatus(config.userId, "starting", { stage: "dependencies" });
         await step(attempt, "dependency restore", () => this.restore(config, signal));
         await step(attempt, "workspace ready marker", () =>
           this.markWorkspaceReady(signal),
@@ -582,11 +596,12 @@ export class Sandbox extends withWorkspaceContainer(
     }
   }
 
-  private broadcastStatus(userId: string, status: SandboxRunState) {
+  private broadcastStatus(userId: string, status: SandboxRunState, progress?: SandboxStartProgress) {
     this.ctx.waitUntil(
       broadcastToUser(this.env.UserData, userId, {
         type: "sandbox.status-changed",
         status,
+        ...(progress ? { progress } : {}),
       }).catch(() => {}),
     );
   }
@@ -652,7 +667,9 @@ export class Sandbox extends withWorkspaceContainer(
       await waitFor(
         owner.closeSandbox(sandboxKey, true),
         AbortSignal.timeout(SHUTDOWN_STEP_TIMEOUT_MS),
-      );
+      ).catch((failure) => {
+        throw new Error(`Workspace connection did not close: ${errorMessage(failure)}`, { cause: failure });
+      });
     }
   }
 
@@ -711,9 +728,11 @@ export class Sandbox extends withWorkspaceContainer(
       if (compute.status === "fulfilled" && billing.status === "fulfilled")
         await this.ctx.storage.deleteAlarm();
       else await this.scheduleBilling();
-      if (compute.status === "rejected") throw compute.reason;
+      if (compute.status === "rejected")
+        throw new Error(`Container did not stop: ${errorMessage(compute.reason)}`, { cause: compute.reason });
       if (config && running) this.broadcastStatus(config.userId, "stopped");
-      if (billing.status === "rejected") throw billing.reason;
+      if (billing.status === "rejected")
+        throw new Error(`Usage was not settled: ${errorMessage(billing.reason)}`, { cause: billing.reason });
     }
   }
 

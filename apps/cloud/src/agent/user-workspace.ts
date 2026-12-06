@@ -13,6 +13,11 @@ import type { WorkspaceByteRange } from "../lib/workspace-file-stream";
 import { ProjectContainerBackend } from "./sandbox/backend";
 import { waitFor } from "./sandbox/deadline";
 import type { SyncProgress, Workspace } from "@cloudflare/computer";
+
+export interface SandboxSyncProgress {
+  direction: SyncProgress["direction"];
+  fraction: number;
+}
 import { WORKSPACE_ROOT } from "@liaoran/shared/files/workspace-display";
 import { UserComputer } from "./user-computer";
 import {
@@ -150,7 +155,7 @@ export class UserWorkspace extends Agent<Env> {
   private sandboxBackends = new Map<string, ProjectContainerBackend>();
   private sandboxSessions = new Map<string, AbortController>();
   private sandboxSync: Promise<unknown> = Promise.resolve();
-  private sandboxProgress = new Set<() => unknown>();
+  private sandboxProgress = new Set<(sync: SandboxSyncProgress) => unknown>();
   private _workspaceStorage: WorkspaceStorage | null = null;
 
   private get workspaceStorage() {
@@ -217,7 +222,7 @@ export class UserWorkspace extends Agent<Env> {
     return super.fetch(request);
   }
 
-  syncSandbox(key: string, deadline?: number, onProgress?: () => unknown) {
+  syncSandbox(key: string, deadline?: number, onProgress?: (sync: SandboxSyncProgress) => unknown) {
     const signal = this.sandboxSession(key).signal;
     const assertCanSync = () => {
       signal.throwIfAborted();
@@ -227,9 +232,18 @@ export class UserWorkspace extends Agent<Env> {
     if (onProgress) this.sandboxProgress.add(onProgress);
     const startedAt = Date.now();
     let moved = 0;
+    const first: Partial<Record<SyncProgress["direction"], number>> = {};
     const report = (block: SyncProgress) => {
       if (!block.entries && !block.complete) return;
       moved += block.entries;
+      const from = first[block.direction] ??= Math.max(0, block.cursor.rev - block.entries);
+      const span = block.targetCursor.rev - from;
+      const sync: SandboxSyncProgress = {
+        direction: block.direction,
+        fraction: block.complete || span <= 0
+          ? 1
+          : Math.min(0.99, (block.cursor.rev - from) / span),
+      };
       if (block.entries)
         log.info("UserWorkspace", "sandbox sync block", {
           direction: block.direction,
@@ -242,7 +256,7 @@ export class UserWorkspace extends Agent<Env> {
           elapsedMs: Date.now() - startedAt,
         });
       for (const listener of this.sandboxProgress)
-        void Promise.resolve().then(listener).catch((error) => {
+        void Promise.resolve().then(() => listener(sync)).catch((error) => {
           this.sandboxProgress.delete(listener);
           log.warn("UserWorkspace", "sandbox progress report failed", {
             error: errorMessage(error),
