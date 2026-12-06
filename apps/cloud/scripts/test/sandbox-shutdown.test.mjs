@@ -7,7 +7,7 @@ const load = createTestSourceLoader(fileURLToPath(new URL("../../..", import.met
 const never = () => new Promise(() => {});
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 
-function fixture(t, { backup, sync, settle, destroy, openTerminal } = {}) {
+function fixture(t, { backup, sync, settle, destroy, openTerminal, cold } = {}) {
   let now = Date.now();
   const deadlines = [];
   t.mock.method(Date, "now", () => now);
@@ -24,6 +24,7 @@ function fixture(t, { backup, sync, settle, destroy, openTerminal } = {}) {
   };
 
   let running = true;
+  let ready = !cold;
   let backupJson = JSON.stringify({ id: "saved" });
   let alarm = null;
   const events = [];
@@ -80,12 +81,13 @@ function fixture(t, { backup, sync, settle, destroy, openTerminal } = {}) {
       syncSandbox: async (...args) => {
         await sync?.(...args);
         running = true;
+        ready = true;
       },
       closeSandbox: async (_key, cancelPending) => events.push(cancelPending ? "cancel sync" : "close workspace"),
     }),
     sampleUsage: async () => {},
     assertCredits: async () => {},
-    isWorkspaceReady: async () => true,
+    isWorkspaceReady: async () => ready,
     backupDirectory: backup ?? (async () => ({ id: "new" })),
     cpuSample: async () => null,
     broadcastStatus: (_userId, status) => events.push(status),
@@ -111,6 +113,7 @@ test("a stalled startup disconnects the old sync and a new preparation can finis
   const syncing = Promise.withResolvers();
   let attempts = 0;
   const f = fixture(t, {
+    cold: true,
     sync: async () => {
       if (++attempts === 1) {
         syncing.resolve();
@@ -123,7 +126,7 @@ test("a stalled startup disconnects the old sync and a new preparation can finis
   await syncing.promise;
   t.mock.timers.tick(90_000);
   await rejected;
-  assert.deepEqual(f.events, ["cancel sync"]);
+  assert.deepEqual(f.events, ["starting", "cancel sync", "running"]);
   assert.equal(f.backup(), "saved");
   assert.deepEqual(await f.sandbox.prepareWorkspace(f.sandbox.config, null), { staleBackup: false });
   assert.equal(attempts, 2);
@@ -161,12 +164,18 @@ test("a long sync that keeps reporting progress is not cut off", async (t) => {
   assert.deepEqual(f.events, []);
 });
 
+test("preparing a running, ready sandbox does not wait for a file sync", async (t) => {
+  const f = fixture(t, { sync: () => assert.fail("A ready sandbox must not sync to be prepared") });
+  assert.deepEqual(await f.sandbox.prepareWorkspace(f.sandbox.config, null), { staleBackup: false });
+  assert.deepEqual(f.events, []);
+});
+
 test("a sync cancelled by another caller reports not ready and keeps the container", async (t) => {
-  const f = fixture(t, { sync: async () => { throw new Error("Sandbox workspace connection was closed"); } });
+  const f = fixture(t, { cold: true, sync: async () => { throw new Error("Sandbox workspace connection was closed"); } });
   await assert.rejects(f.sandbox.prepareWorkspace(f.sandbox.config, null), /Sandbox workspace is not ready/);
   await assert.rejects(f.sandbox.createBackup({ ttl: 1 }), /Sandbox workspace is not ready/);
   await flush();
-  assert.deepEqual(f.events, []);
+  assert.deepEqual(f.events, ["starting", "running"]);
   assert.equal(f.sandbox.runState(), "running");
 });
 
@@ -174,6 +183,7 @@ test("a stop during startup ends the attempt and a later start succeeds", async 
   const syncing = Promise.withResolvers();
   let attempts = 0;
   const f = fixture(t, {
+    cold: true,
     sync: async () => {
       if (++attempts === 1) {
         syncing.resolve();
@@ -354,17 +364,62 @@ test("a sandbox whose Cloudflare instance could not be removed stays listed for 
   assert.equal(rows.size, 0);
 });
 
-test("workspace connections pull entry by entry because bulk pulls can stop advancing", async () => {
-  const sync = { fetchChanges: () => "entries", fetchChangePack: () => "pack", applyChangePack: () => "push pack" };
+async function entryConnection(sync) {
   const { ProjectContainerBackend } = load("cloud/src/agent/sandbox/backend.ts", {
     "@cloudflare/computer/backends/container": { ContainerBackend: class {
       async connect() { return { runtimeId: "runtime", rpc: { sync, shell: "shell" } }; }
     } },
   });
-  const connection = await new ProjectContainerBackend({}, new AbortController().signal).connect();
+  return new ProjectContainerBackend({}, new AbortController().signal).connect();
+}
+
+const streamOf = (items) => new ReadableStream({ start(controller) {
+  for (const item of items) controller.enqueue(item);
+  controller.close();
+} });
+
+test("workspace connections sync entry by entry because bulk pulls can stop advancing", async () => {
+  const connection = await entryConnection({
+    fetchChanges: () => "entries",
+    fetchChangePack: () => "pack",
+    applyChangePack: () => "push pack",
+  });
   assert.equal(connection.rpc.sync.fetchChangePack, undefined);
+  assert.equal(connection.rpc.sync.applyChangePack, undefined);
   assert.equal(connection.rpc.sync.fetchChanges(), "entries");
-  assert.equal(connection.rpc.sync.applyChangePack(), "push pack");
   assert.equal(connection.rpc.shell, "shell");
   assert.equal(connection.runtimeId, "runtime");
+});
+
+test("a push leaves out container-local paths and the file contents only they use", async () => {
+  const sent = { objects: [], paths: [] };
+  const connection = await entryConnection({
+    pushObjects: async (objects) => {
+      for await (const object of objects) sent.objects.push(object.hash[0]);
+    },
+    push: async ({ changes, senderCursor }) => {
+      for await (const change of changes) sent.paths.push(change.path);
+      return { appliedPushCursor: senderCursor };
+    },
+  });
+  const hash = (byte) => new Uint8Array([byte]);
+  const file = (path, ...bytes) => ({ kind: "file", path, chunks: bytes.map((byte) => ({ hash: hash(byte) })) });
+  await connection.rpc.sync.pushObjects(streamOf([1, 2, 3].map((byte) => ({ hash: hash(byte), bytes: hash(byte) }))));
+  const ack = await connection.rpc.sync.push({
+    senderCursor: "cursor",
+    changes: streamOf([
+      file("/workspace/app/index.ts", 1),
+      file("/workspace/.pnpm-store/v10/files/aa", 2, 3),
+      file("/workspace/app/node_modules/left-pad/index.js", 2),
+      { kind: "dir", path: "/workspace/app/.git" },
+      { kind: "delete", path: "/workspace/app/.yarn/cache/a.zip" },
+      file("/workspace/app/.yarn/releases/yarn.cjs", 3),
+      { kind: "dir", path: "/workspace/app/cache" },
+    ]),
+  });
+  assert.deepEqual(ack, { appliedPushCursor: "cursor" });
+  assert.deepEqual(sent.paths, ["/workspace/app/index.ts", "/workspace/app/.yarn/releases/yarn.cjs", "/workspace/app/cache"]);
+  assert.deepEqual(sent.objects, [1, 3]);
+  await connection.rpc.sync.push({ senderCursor: "ack", changes: streamOf([]) });
+  assert.deepEqual(sent.objects, [1, 3]);
 });

@@ -408,8 +408,9 @@ export class Sandbox extends withWorkspaceContainer(
             this.isWorkspaceReady(signal),
           ))
         );
-        if (this.preparing) this.broadcastStatus(config.userId, "starting");
         await step(attempt, "configuration", () => this.configureWorkspace(config));
+        if (!this.preparing) return { staleBackup: false };
+        this.broadcastStatus(config.userId, "starting");
         await this.ensureRunning(attempt);
         const ready = await step(attempt, "workspace readiness check", () =>
           this.isWorkspaceReady(signal),

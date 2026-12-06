@@ -21,3 +21,16 @@ export const SANDBOX_LOCAL_PATHS = [
   "**/.turbo",
   "**/.parcel-cache",
 ];
+
+const LOCAL_NAMES = SANDBOX_LOCAL_PATHS.map((pattern) =>
+  pattern.slice("**/".length).split("/"),
+);
+
+export function isSandboxLocalPath(path: string) {
+  const parts = path.split("/");
+  return LOCAL_NAMES.some((names) =>
+    parts.some((_, start) =>
+      names.every((name, offset) => parts[start + offset] === name),
+    ),
+  );
+}

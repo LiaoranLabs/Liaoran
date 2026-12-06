@@ -4,6 +4,7 @@ import {
 } from "@cloudflare/computer/backends/container";
 import type { BackendHandle } from "@cloudflare/computer";
 import { waitFor } from "./deadline.ts";
+import { isSandboxLocalPath } from "./staging.ts";
 
 function untilAborted<T>(promise: Promise<T>, signal: AbortSignal) {
   return waitFor(promise, signal).catch((error) => {
@@ -59,18 +60,72 @@ export function signalFreeContainer(
   };
 }
 
-function withoutPackPull(connection: BackendHandle): BackendHandle {
-  const hide = <T extends object>(target: T, hidden: string, replace?: (value: unknown) => unknown) =>
-    new Proxy(target, {
-      get: (source, name) => {
-        const value = Reflect.get(source, name);
-        if (name !== hidden) return value;
-        return replace?.(value);
-      },
-    });
+type PushedObject = { hash: Uint8Array; bytes: Uint8Array };
+type PushedChange = { path: string; chunks?: { hash: Uint8Array }[] };
+type PushRequest = { changes: ReadableStream<PushedChange> };
+interface EntrySync {
+  pushObjects(objects: ReadableStream<PushedObject>): Promise<unknown>;
+  push(request: PushRequest): Promise<unknown>;
+}
+
+const hex = (hash: Uint8Array) => hash.join(",");
+
+function streamOf<T>(next: () => Promise<T | undefined> | T | undefined) {
+  return new ReadableStream<T>({
+    async pull(controller) {
+      const value = await next();
+      if (value === undefined) controller.close();
+      else controller.enqueue(value);
+    },
+  });
+}
+
+function entrySync(remote: EntrySync) {
+  let objects: ReadableStream<PushedObject> | undefined;
+  const overrides: Record<string, unknown> = {
+    fetchChangePack: undefined,
+    applyChangePack: undefined,
+    pushObjects: async (stream: ReadableStream<PushedObject>) => {
+      objects = stream;
+    },
+    push: async (request: PushRequest) => {
+      const pending = objects;
+      objects = undefined;
+      const kept: PushedChange[] = [];
+      const wanted = new Set<string>();
+      for await (const change of request.changes) {
+        if (isSandboxLocalPath(change.path)) continue;
+        kept.push(change);
+        for (const chunk of change.chunks ?? []) wanted.add(hex(chunk.hash));
+      }
+      if (pending) {
+        const reader = pending.getReader();
+        await remote.pushObjects(streamOf(async () => {
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) return undefined;
+            if (wanted.has(hex(value.hash))) return value;
+          }
+        }));
+      }
+      return remote.push({ ...request, changes: streamOf(() => kept.shift()) });
+    },
+  };
+  return new Proxy(remote, {
+    get: (source, name) =>
+      typeof name === "string" && name in overrides
+        ? overrides[name]
+        : Reflect.get(source, name),
+  });
+}
+
+export function withEntrySync(connection: BackendHandle): BackendHandle {
+  const sync = entrySync(connection.rpc.sync as unknown as EntrySync);
   return {
     ...connection,
-    rpc: hide(connection.rpc, "sync", (sync) => hide(sync as object, "fetchChangePack")),
+    rpc: new Proxy(connection.rpc, {
+      get: (source, name) => (name === "sync" ? sync : Reflect.get(source, name)),
+    }),
   };
 }
 
@@ -106,7 +161,7 @@ export class ProjectContainerBackend extends ContainerBackend {
         this.signal.throwIfAborted();
       }
       this.connection = connection;
-      return withoutPackPull(connection);
+      return withEntrySync(connection);
     }), this.signal);
   }
 

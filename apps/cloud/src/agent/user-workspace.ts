@@ -51,6 +51,18 @@ import type {
 } from "../lib/agent-tools/mcp";
 
 const TEXT_ENCODER = new TextEncoder();
+const LARGE_SYNC_ENTRIES = 5000;
+const LARGEST_DIRECTORIES_SQL = `WITH RECURSIVE tree(inode, directory, depth) AS (
+  SELECT d.child_inode, '/' || d.name, 1 FROM vfs_dirents d
+   WHERE d.parent_inode NOT IN (SELECT child_inode FROM vfs_dirents)
+  UNION ALL
+  SELECT d.child_inode,
+         CASE WHEN t.depth < 3 THEN t.directory || '/' || d.name ELSE t.directory END,
+         t.depth + 1
+    FROM tree t JOIN vfs_dirents d ON d.parent_inode = t.inode
+)
+SELECT directory, COUNT(*) AS entries FROM tree WHERE depth >= 3
+ GROUP BY directory ORDER BY entries DESC LIMIT 8`;
 
 export interface UserMcpHeaderInput {
   name: string;
@@ -184,7 +196,7 @@ export class UserWorkspace extends Agent<Env> {
       this._computer = null;
       this._workspace = null;
       this.computer.db.run(
-        "DELETE FROM _vfs_sync_operations WHERE backend = ? AND direction = 'pull' AND mode = 'pack'",
+        "DELETE FROM _vfs_sync_operations WHERE backend = ? AND mode = 'pack'",
         key,
       );
     }
@@ -217,8 +229,10 @@ export class UserWorkspace extends Agent<Env> {
     };
     if (onProgress) this.sandboxProgress.add(onProgress);
     const startedAt = Date.now();
+    let moved = 0;
     const report = (block: SyncProgress) => {
       if (!block.entries && !block.complete) return;
+      moved += block.entries;
       if (block.entries)
         log.info("UserWorkspace", "sandbox sync block", {
           direction: block.direction,
@@ -292,6 +306,13 @@ export class UserWorkspace extends Agent<Env> {
         });
       } finally {
         backend.release();
+        if (moved >= LARGE_SYNC_ENTRIES)
+          log.info("UserWorkspace", "sandbox sync largest directories", {
+            entries: moved,
+            directories: computer.db.all<{ directory: string; entries: number }>(
+              LARGEST_DIRECTORIES_SQL,
+            ),
+          });
       }
     });
     this.sandboxSync = run
