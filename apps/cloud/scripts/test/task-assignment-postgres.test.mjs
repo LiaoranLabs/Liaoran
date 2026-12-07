@@ -282,7 +282,7 @@ test("organization task assignment validates real members and preserves human sc
       const meta = { userId: tenantId, agentTaskId: old.taskId, agentId: botId, taskId: source.id, kind: "task" };
       const guardedDb = createTenantDb(storage, async () => {}, old.taskId);
       const runtime = Object.assign(Object.create(LiaoranTaskAgent.prototype), {
-        name: old.taskId, ctx: { storage: { get: async () => meta }, waitUntil: (promise) => pending.push(promise) },
+        name: old.taskId, ctx: { storage: { get: async () => meta, list: async () => new Map() }, waitUntil: (promise) => pending.push(promise) },
         env: {}, turnDb: guardedDb, turnMeta: meta,
         cancelAllChats: () => aborted.push(old.taskId),
         listSubmissions: async () => { if (failCleanup) throw new Error("Temporary queue failure"); return [{ submissionId: "old-submission" }]; },
@@ -367,7 +367,7 @@ test("organization task assignment validates real members and preserves human sc
       const replacementDb = createTenantDb(storage, async () => {}, replacement.taskId);
       const replacementRuntime = Object.assign(Object.create(LiaoranTaskAgent.prototype), {
         ...runtime, name: replacement.taskId, turnMeta: replacementMeta, turnDb: replacementDb,
-        ctx: { storage: { get: async () => replacementMeta }, waitUntil: (promise) => pending.push(promise) },
+        ctx: { storage: { get: async () => replacementMeta, list: async () => new Map() }, waitUntil: (promise) => pending.push(promise) },
         cancelAllChats: () => aborted.push(replacement.taskId),
         cancelSubmission: async () => { await abortPaused; },
       });
