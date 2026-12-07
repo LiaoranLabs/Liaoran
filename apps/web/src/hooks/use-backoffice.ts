@@ -291,3 +291,13 @@ export function usePurgeBackofficeSandbox(userId: string) {
       queryClient.invalidateQueries({ queryKey: sandboxesQueryKey(userId) }),
   });
 }
+
+export function useDeleteBackofficeWorkspace(userId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () =>
+      api.delete(`/backoffice/users/${encodeURIComponent(userId)}/workspace`),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: backofficeUsersQueryKey }),
+  });
+}

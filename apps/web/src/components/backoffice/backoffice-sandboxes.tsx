@@ -108,7 +108,7 @@ export function BackofficeSandboxes({
         <DialogContent showCloseButton={!purge.isPending}>
           <DialogHeader>
             <DialogTitle>{t("backoffice.sandboxes.purge")}</DialogTitle>
-            <DialogDescription>
+            <DialogDescription className="wrap-anywhere">
               {t("backoffice.sandboxes.confirm").replace(
                 "{key}",
                 () => target?.sandboxKey ?? "",

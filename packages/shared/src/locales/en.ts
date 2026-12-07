@@ -293,6 +293,12 @@ export const en: TranslationDictionary = {
     "Purge sandbox {key}? Its files and backup are removed and cannot be restored.",
   "backoffice.sandboxes.purged": "Sandbox purged.",
   "backoffice.sandboxes.failed": "Could not purge the sandbox.",
+  "backoffice.workspace.purge": "Delete UserWorkspace",
+  "backoffice.workspace.purging": "Deleting…",
+  "backoffice.workspace.confirm":
+    "Delete the workspace files, change history, and MCP connections for {key}? This also stops their sandbox and discards its workspace copy.",
+  "backoffice.workspace.purged": "Workspace deleted.",
+  "backoffice.workspace.failed": "Could not delete the workspace.",
   "backoffice.filter.add": "Add filter",
   "backoffice.filter.created": "Created",
   "backoffice.filter.remove": "Remove filter {name}",

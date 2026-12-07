@@ -1,4 +1,5 @@
 import type { BackofficeUserDetailResponse } from "@liaoran/shared";
+import { BackofficeWorkspaceDelete } from "@/components/backoffice/backoffice-workspace-delete";
 import { EmptyLine, KeyValue, Panel } from "@/components/backoffice/detail";
 import {
   formatBytes,
@@ -19,7 +20,7 @@ const HISTORY_COLUMNS = [
 
 export function AccountUsage({ data }: { data: BackofficeUserDetailResponse }) {
   const { t } = useI18n();
-  const { usage, usageHistory, entitlement } = data;
+  const { user, usage, usageHistory, entitlement } = data;
   return (
     <>
       <Panel title={t("backoffice.drawer.usage")}>
@@ -54,10 +55,6 @@ export function AccountUsage({ data }: { data: BackofficeUserDetailResponse }) {
               value={formatNumber(usage.aiCacheReadTokens)}
             />
             <KeyValue
-              label={t("backoffice.column.workspace")}
-              value={`${formatBytes(usage.workspaceBytesSnapshot)} / ${formatBytes(entitlement.quotas.workspaceBytes)}`}
-            />
-            <KeyValue
               label={t("backoffice.usage.updated")}
               value={formatDate(usage.updatedAt)}
             />
@@ -65,6 +62,23 @@ export function AccountUsage({ data }: { data: BackofficeUserDetailResponse }) {
         ) : (
           <EmptyLine>{t("backoffice.usageHistory.empty")}</EmptyLine>
         )}
+        <KeyValue
+          label={t("backoffice.column.workspace")}
+          value={
+            <div className="flex flex-wrap items-center gap-2">
+              <span>
+                {`${formatBytes(usage?.workspaceBytesSnapshot)} / ${formatBytes(entitlement.quotas.workspaceBytes)}`}
+              </span>
+              {!user.deletion && (
+                <BackofficeWorkspaceDelete
+                  key={user.id}
+                  userId={user.id}
+                  label={user.email || user.name || user.id}
+                />
+              )}
+            </div>
+          }
+        />
       </Panel>
       <Panel title={t("backoffice.usageHistory.title")}>
         {usageHistory.length === 0 ? (

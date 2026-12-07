@@ -22,6 +22,7 @@ import { WORKSPACE_ROOT } from "@liaoran/shared/files/workspace-display";
 import { UserComputer } from "./user-computer";
 import {
   getUserSandbox,
+  sandboxKeyForUser,
   SANDBOX_SYNC_CLOSED_MESSAGE,
 } from "./sandbox/provision";
 import { SANDBOX_INSTANCE } from "../lib/billing/sandbox-pricing";
@@ -53,6 +54,9 @@ import type {
 } from "../lib/agent-tools/mcp";
 
 const TEXT_ENCODER = new TextEncoder();
+const WORKSPACE_DELETION_IN_PROGRESS = "Workspace deletion is in progress";
+export const WORKSPACE_RESET_AFTER_WIPE = "Workspace reset after deletion";
+const WORKSPACE_RESET_FALLBACK_MS = 30_000;
 const LARGE_SYNC_ENTRIES = 5000;
 const LARGEST_DIRECTORIES_SQL = `WITH RECURSIVE tree(inode, directory, depth) AS (
   SELECT d.child_inode, '/' || d.name, 1 FROM vfs_dirents d
@@ -157,6 +161,8 @@ export class UserWorkspace extends Agent<Env> {
   private sandboxSync: Promise<unknown> = Promise.resolve();
   private sandboxProgress = new Set<(sync: SandboxSyncProgress) => unknown>();
   private _workspaceStorage: WorkspaceStorage | null = null;
+  private workspaceWipe: Promise<{ wiped: true; wipedAt: string }> | null = null;
+  private workspaceResetAt: string | null = null;
 
   private get workspaceStorage() {
     return (this._workspaceStorage ??= new WorkspaceStorage(this.ctx.storage));
@@ -223,6 +229,8 @@ export class UserWorkspace extends Agent<Env> {
   }
 
   syncSandbox(key: string, deadline?: number, onProgress?: (sync: SandboxSyncProgress) => unknown) {
+    if (this.workspaceWipe)
+      return Promise.reject(new Error(SANDBOX_SYNC_CLOSED_MESSAGE));
     const signal = this.sandboxSession(key).signal;
     const assertCanSync = () => {
       signal.throwIfAborted();
@@ -390,7 +398,10 @@ export class UserWorkspace extends Agent<Env> {
   }
 
   async __getWorkspaceStub(): Promise<unknown> {
-    await this.workspace.mkdir(WORKSPACE_ROOT, { recursive: true });
+    if (this.workspaceWipe) throw new Error(WORKSPACE_DELETION_IN_PROGRESS);
+    await this.enqueueWorkspaceMutation(() =>
+      this.workspace.mkdir(WORKSPACE_ROOT, { recursive: true }),
+    );
     await this.computer.ready();
     return this.computer.stub();
   }
@@ -728,25 +739,51 @@ export class UserWorkspace extends Agent<Env> {
     }
   }
 
-  wipe(): Promise<{ wiped: true }> {
-    const run = this.sandboxSync.then(() =>
-      this.enqueueWorkspaceMutation(async () => {
-        log.info("UserWorkspace", "wipe", { userId: this.name });
-        await Promise.all(
-          [...this.sandboxBackends.values()].map((backend) => backend.close()),
-        );
-        await this._computer?.close();
-        this.sandboxBackends.clear();
-        this.sandboxSessions.clear();
-        await this.ctx.storage.deleteAll();
-        this._workspace = null;
-        this._computer = null;
-        this._workspaceStorage = null;
-        return { wiped: true as const };
-      }),
-    );
-    this.sandboxSync = run.catch(() => {});
-    return run;
+  wipe({ restart = false } = {}): Promise<{ wiped: true; wipedAt: string }> {
+    this.workspaceWipe ??= this.wipeStorage(restart).finally(() => {
+      if (!this.workspaceResetAt) this.workspaceWipe = null;
+    });
+    return this.workspaceWipe;
+  }
+
+  resetAfterWipe(wipedAt: string): void {
+    if (this.workspaceResetAt === wipedAt)
+      this.ctx.abort(WORKSPACE_RESET_AFTER_WIPE, { retryAlarm: false });
+  }
+
+  private async wipeStorage(restart: boolean) {
+    if (restart) {
+      await Promise.all(
+        [...this.sandboxSessions.keys()].map((key) => this.closeSandbox(key, true)),
+      );
+      const sandboxKey = await sandboxKeyForUser(this.name);
+      await getUserSandbox(this.env, sandboxKey).destroy(true);
+    }
+
+    await this.sandboxSync;
+    return this.enqueueWorkspaceMutation(async () => {
+      log.info("UserWorkspace", "wipe", { userId: this.name });
+      await Promise.all(
+        [...this.sandboxBackends.values()].map((backend) => backend.close()),
+      );
+      await this._computer?.close();
+      this.sandboxBackends.clear();
+      this.sandboxSessions.clear();
+      this._workspace = null;
+      this._computer = null;
+      this._workspaceStorage = null;
+      if (restart) {
+        await this.lifecycle.disableAlarms();
+        await this.lifecycle.dispose();
+      }
+      await this.ctx.storage.deleteAll();
+      const wipedAt = new Date().toISOString();
+      if (restart) {
+        this.workspaceResetAt = wipedAt;
+        setTimeout(() => this.resetAfterWipe(wipedAt), WORKSPACE_RESET_FALLBACK_MS);
+      }
+      return { wiped: true as const, wipedAt };
+    });
   }
 
   async purgeForAccountDeletion(userId: string): Promise<void> {
@@ -762,6 +799,8 @@ export class UserWorkspace extends Agent<Env> {
     operation: () => Promise<T>,
     change?: WorkspaceChangeEvent,
   ): Promise<T> {
+    if (this.workspaceWipe)
+      return Promise.reject(new Error(WORKSPACE_DELETION_IN_PROGRESS));
     return this.enqueueWorkspaceMutation(async () => {
       await assertTenantAvailable(this.env.HYPERDRIVE, this.name);
       const result = await operation();

@@ -6,6 +6,8 @@ import {
   BackofficeSetPlanRequestSchema,
   BackofficeUserListQuerySchema,
 } from "@liaoran/shared";
+import { WORKSPACE_ROOT } from "@liaoran/shared/files/workspace-display";
+import { getAgentByName } from "agents";
 import { desc, eq } from "drizzle-orm";
 import type { Context } from "hono";
 import { Hono } from "hono";
@@ -13,6 +15,8 @@ import type { PostgresBinding } from "../db";
 
 import { purgeSandbox } from "../agent/sandbox/provision";
 import { listSandboxes } from "../agent/sandbox/registry";
+import { WORKSPACE_RESET_AFTER_WIPE } from "../agent/user-workspace";
+import { isTenantAvailable } from "../lib/account-state";
 import {
   BackofficeHttpError,
   requireBackofficeAdmin,
@@ -27,6 +31,8 @@ import {
   getBackofficeSchedules,
   requestBackofficeScheduleAction,
 } from "../lib/backoffice/schedules";
+import { refreshWorkspaceUsageSnapshotForUser } from "../lib/billing/usage-periods";
+import { broadcastToUser } from "../lib/broadcast";
 import { errorMessage, log } from "../lib/log";
 import { getWorkLoopStatus, syncWorkLoopTask } from "../services/onboarding";
 import { getUserLanguagePreference } from "../services/user-language-preference";
@@ -243,6 +249,53 @@ backofficeRouter.get(
         lastUsedAt: sandbox.lastUsedAt,
       })),
     );
+  }),
+);
+
+backofficeRouter.delete(
+  "/users/:userId/workspace",
+  trustedOriginMiddleware,
+  withBackofficeAdmin(async (c, actor) => {
+    const userId = requiredParam(c, "userId");
+    if (!(await isTenantAvailable(postgres(c), userId)))
+      throw new BackofficeHttpError(404, "Account not found or unavailable");
+
+    const workspace = await getAgentByName(c.env.UserWorkspace, userId);
+    const { wipedAt } = await workspace.wipe({ restart: true });
+    const audit = { actorId: actor.userId, userId };
+    log.info("backoffice", "workspace deleted", audit);
+
+    c.executionCtx.waitUntil(
+      workspace.resetAfterWipe(wipedAt).catch((error) => {
+        const message = errorMessage(error);
+        if (message !== WORKSPACE_RESET_AFTER_WIPE)
+          log.warn("backoffice", "workspace reset failed", {
+            ...audit,
+            error: message,
+          });
+      }),
+    );
+
+    await Promise.all([
+      broadcastToUser(c.env.UserData, userId, {
+        type: "workspace.files-changed",
+        path: WORKSPACE_ROOT,
+        changeType: "update",
+        entryType: "directory",
+      }),
+      refreshWorkspaceUsageSnapshotForUser({
+        env: c.env,
+        userId,
+        workspace: { getWorkspaceInfo: async () => ({ totalBytes: 0 }) },
+        now: new Date(wipedAt),
+      }).catch((error) => {
+        log.warn("backoffice", "workspace usage snapshot failed", {
+          ...audit,
+          error: errorMessage(error),
+        });
+      }),
+    ]);
+    return c.json({ wiped: true });
   }),
 );
 

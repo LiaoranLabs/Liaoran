@@ -3,7 +3,7 @@ import {
   BackofficeUserDetailResponseSchema,
   BackofficeUserListResponseSchema,
 } from "@liaoran/shared";
-import { env } from "cloudflare:test";
+import { createExecutionContext, env, waitOnExecutionContext } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -11,6 +11,7 @@ import {
   signAccessToken,
 } from "../src/lib/access-token";
 
+import { WORKSPACE_RESET_AFTER_WIPE } from "../src/agent/user-workspace";
 import { getTenantDb } from "../src/db";
 import { provisionUser } from "../src/lib/provision";
 import { log } from "../src/lib/log";
@@ -118,6 +119,49 @@ describe("backoffice routes", () => {
       routeEnvForAdmin("admin@test.local"),
     );
     expect(response.status).toBe(403);
+  });
+
+  it("limits workspace deletion to an admin and targets the selected account", async () => {
+    const adminEmail = `admin-${crypto.randomUUID()}@test.local`;
+    const admin = await fixture(adminEmail);
+    const target = await fixture(`target-${crypto.randomUUID()}@test.local`);
+    const wipedAt = new Date().toISOString();
+    const wipe = vi.fn(async (_options: { restart: boolean }) => ({
+      wiped: true,
+      wipedAt,
+    }));
+    const resetAfterWipe = vi.fn(async (_wipedAt: string) => {
+      throw new Error(WORKSPACE_RESET_AFTER_WIPE);
+    });
+    const getWorkspace = vi.fn((_id: string) => ({
+      __unsafe_ensureInitialized: async () => {},
+      wipe,
+      resetAfterWipe,
+    }));
+    const routeEnv: Env = {
+      ...routeEnvForAdmin(adminEmail),
+      IS_DEV: "0",
+      UserWorkspace: {
+        idFromName: (id: string) => id,
+        get: getWorkspace,
+      } as unknown as Env["UserWorkspace"],
+    };
+    const url = `https://example.test/users/${target.userId}/workspace`;
+    const ctx = createExecutionContext();
+    const request = (token: string, headers?: HeadersInit) =>
+      backofficeRouter.request(url, authed(token, { method: "DELETE", headers }), routeEnv, ctx);
+
+    expect((await request(target.token)).status).toBe(403);
+    expect((await request(admin.token, { Origin: "https://untrusted.test" })).status).toBe(403);
+    expect(getWorkspace).not.toHaveBeenCalled();
+
+    const response = await request(admin.token);
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ wiped: true });
+    await waitOnExecutionContext(ctx);
+    expect(getWorkspace.mock.calls[0]?.[0]).toBe(target.userId);
+    expect(wipe).toHaveBeenCalledExactlyOnceWith({ restart: true });
+    expect(resetAfterWipe).toHaveBeenCalledExactlyOnceWith(wipedAt);
   });
 
   it("does not expose user write routes", async () => {

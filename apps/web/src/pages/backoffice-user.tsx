@@ -122,7 +122,7 @@ function Account({ data }: { data: BackofficeUserDetailResponse }) {
         </>
       )}
       {tab === "sandboxes" && (
-        <Panel title={t("backoffice.sandboxes.title")}>
+        <Panel key={user.id} title={t("backoffice.sandboxes.title")}>
           <BackofficeSandboxes userId={user.id} readOnly={readOnly} />
         </Panel>
       )}

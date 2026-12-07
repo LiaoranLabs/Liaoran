@@ -283,6 +283,12 @@ export const zhCN: TranslationDictionary = {
   "backoffice.sandboxes.confirm": "清除沙盒 {key}？其中的文件和备份将被删除，且无法恢复。",
   "backoffice.sandboxes.purged": "沙盒已清除。",
   "backoffice.sandboxes.failed": "无法清除沙盒。",
+  "backoffice.workspace.purge": "删除工作区",
+  "backoffice.workspace.purging": "正在删除…",
+  "backoffice.workspace.confirm":
+    "删除 {key} 的工作区文件、变更历史和 MCP 连接？该账号的沙盒也会停止，沙盒中的工作区副本将被丢弃。",
+  "backoffice.workspace.purged": "工作区已删除。",
+  "backoffice.workspace.failed": "无法删除工作区。",
   "backoffice.filter.add": "添加筛选",
   "backoffice.filter.created": "创建时间",
   "backoffice.filter.remove": "移除筛选 {name}",

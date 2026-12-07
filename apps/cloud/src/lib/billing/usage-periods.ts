@@ -165,6 +165,7 @@ export async function refreshWorkspaceUsageSnapshot(
         workspaceSnapshotAt: timestamp,
         updatedAt: timestamp,
       },
+      setWhere: sql`${schema.usagePeriods.workspaceSnapshotAt} IS NULL OR ${schema.usagePeriods.workspaceSnapshotAt} <= ${timestamp}`,
     });
 }
 

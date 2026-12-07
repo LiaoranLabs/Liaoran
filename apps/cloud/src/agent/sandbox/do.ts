@@ -413,8 +413,12 @@ export class Sandbox extends withWorkspaceContainer(
     return this.shutdown(false, true);
   }
 
-  destroy(discardWorkspace = false) {
-    return this.shutdown(discardWorkspace, false);
+  async destroy(discardWorkspace = false) {
+    if (discardWorkspace) {
+      await Promise.allSettled([...this.starting.values()]);
+      await this.stopping?.catch(() => undefined);
+    }
+    await this.shutdown(discardWorkspace, false);
   }
 
   restart() {
@@ -737,10 +741,6 @@ export class Sandbox extends withWorkspaceContainer(
   }
 
   async purge(options: { discardWorkspace?: boolean } = {}) {
-    if (options.discardWorkspace) {
-      await Promise.allSettled([...this.starting.values()]);
-      await this.stopping?.catch(() => undefined);
-    }
     await this.destroy(options.discardWorkspace);
     this.config = null;
     await this.ctx.storage.deleteAlarm();

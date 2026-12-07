@@ -63,7 +63,8 @@ registerHooks({
 
 const { Workspace, getWorkspace } = await import("@cloudflare/computer");
 const { WorkspaceFiles } = await import("../../src/agent/workspace-files.ts");
-const { UserWorkspace } = await import("../../src/agent/user-workspace.ts");
+const { UserWorkspace, WORKSPACE_RESET_AFTER_WIPE } = await import("../../src/agent/user-workspace.ts");
+const { sandboxKeyForUser } = await import("../../src/agent/sandbox/provision.ts");
 const { UserComputer } = await import("../../src/agent/user-computer.ts");
 const { executionFilesystem } =
   await import("../../src/agent/computer-workspace.ts");
@@ -486,6 +487,73 @@ for (const operation of ["write", "mkdir"]) {
     ]);
   });
 }
+
+test("an admin reset acknowledges storage deletion before resetting the instance", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { owner, storage } = ownerFixture(t);
+  const key = await sandboxKeyForUser(owner.name);
+  const session = new AbortController();
+  owner.sandboxSessions.set(key, session);
+  const discardStarted = deferred();
+  const finishDiscard = deferred();
+  const deleteStarted = deferred();
+  const finishDelete = deferred();
+  const operations = [];
+  owner.env.Sandbox = {
+    getByName(sandboxKey) {
+      assert.equal(sandboxKey, key);
+      return {
+        async destroy(discardWorkspace) {
+          assert.equal(discardWorkspace, true);
+          assert.equal(session.signal.aborted, true);
+          operations.push("discard-copy");
+          discardStarted.resolve();
+          await finishDiscard.promise;
+        },
+      };
+    },
+  };
+  owner.lifecycle = {
+    disableAlarms: async () => operations.push("disable-alarms"),
+    dispose: async () => operations.push("dispose"),
+  };
+  owner.destroy = async () => {
+    throw new Error("destroyed");
+  };
+  owner.ctx.abort = (reason, options) => {
+    assert.equal(reason, WORKSPACE_RESET_AFTER_WIPE);
+    assert.deepEqual(options, { retryAlarm: false });
+    operations.push("reset-instance");
+  };
+  storage.deleteAll = async () => {
+    deleteStarted.resolve();
+    await finishDelete.promise;
+    operations.push("delete-storage");
+  };
+
+  const reset = owner.wipe({ restart: true });
+  assert.equal(owner.wipe({ restart: true }), reset);
+  await discardStarted.promise;
+  await assert.rejects(owner.syncSandbox(key), /connection was closed/);
+  await assert.rejects(owner.writeFile("/workspace/new", "data"), /deletion is in progress/);
+  assert.deepEqual(operations, ["discard-copy"]);
+
+  finishDiscard.resolve();
+  await deleteStarted.promise;
+  t.mock.timers.tick(30_000);
+  owner.resetAfterWipe("wrong wipe");
+  assert.deepEqual(operations, ["discard-copy", "disable-alarms", "dispose"]);
+
+  finishDelete.resolve();
+  const { wiped, wipedAt } = await reset;
+  assert.equal(wiped, true);
+  await assert.rejects(owner.writeFile("/workspace/new", "data"), /deletion is in progress/);
+  owner.resetAfterWipe("wrong wipe");
+  assert.equal(Number.isNaN(Date.parse(wipedAt)), false);
+  assert.deepEqual(operations, ["discard-copy", "disable-alarms", "dispose", "delete-storage"]);
+  t.mock.timers.tick(30_000);
+  assert.deepEqual(operations, ["discard-copy", "disable-alarms", "dispose", "delete-storage", "reset-instance"]);
+});
 
 test("account deletion clears workspace storage and returns without aborting the RPC", async (t) => {
   const { owner, storage } = ownerFixture(t);

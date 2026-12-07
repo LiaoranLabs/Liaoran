@@ -293,6 +293,22 @@ test("a stop keeps a container snapshot and a restart discards it", async (t) =>
   assert.equal(f.stored.size, 0);
 });
 
+test("a workspace reset discards the container and its snapshot without saving the workspace", async (t) => {
+  const f = fixture(t, {
+    sync: () => assert.fail("Reset would push the discarded copy to the workspace"),
+    backup: () => assert.fail("Reset would take a new snapshot"),
+  });
+  await f.sandbox.saveContainerSnapshot("sandbox");
+  assert.equal(f.stored.size, 1);
+
+  await f.sandbox.destroy(true);
+
+  assert.equal(f.sandbox.runState(), "stopped");
+  assert.equal(f.stored.size, 0);
+  assert.deepEqual(f.events, ["destroy", "stopped"]);
+  assert.equal(f.backup(), "saved");
+});
+
 test("a start forgets a backup whose archive is gone and keeps one that failed to restore", async (t) => {
   const signal = new AbortController().signal;
   const flaky = fixture(t, { restore: () => { throw new Error("network flake"); } });
