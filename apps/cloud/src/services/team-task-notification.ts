@@ -107,25 +107,41 @@ export async function writeTeamTaskNotifications(
   const commentsByTask = new Map(
     [...comments.values()].map(({ taskId, text }) => [taskId, teamTaskPreview(text)]),
   );
-  const commentedOnly = [...commentsByTask.keys()].filter((id) => !updates.has(id));
-  if (commentedOnly.length) {
-    const tasks = await sql.exec<{ id: string; title: string } & TaskFields>(
-      `SELECT id, LEFT(title, ${PREVIEW_LENGTH + 1}) AS title, COALESCE(status, 'inbox') AS status,
-              due_date AS "dueDate", assignee_id AS "assigneeId"
-       FROM tasks WHERE id = ANY($1::text[]) AND deleted_at IS NULL AND purged_at IS NULL
-         AND assignee_id IS NOT NULL AND assignee_id <> $2`,
-      commentedOnly,
-      actorId,
-    );
-    for (const task of tasks) {
-      updates.set(task.id, { before: task, after: task, taskTitle: teamTaskPreview(task.title) });
-    }
-  }
-  const candidates = new Set([actorId]);
-  for (const { before, after } of updates.values()) {
-    if (before.assigneeId) candidates.add(before.assigneeId);
-    if (after.assigneeId) candidates.add(after.assigneeId);
-  }
+  const taskIds = [...new Set([...updates.keys(), ...commentsByTask.keys()])];
+  if (!taskIds.length) return [];
+  const tasks = await sql.exec<TaskFields & {
+    id: string;
+    title: string;
+    participantIds: string[];
+  }>(
+    `SELECT id, LEFT(title, ${PREVIEW_LENGTH + 1}) AS title, COALESCE(status, 'inbox') AS status,
+            due_date AS "dueDate", assignee_id AS "assigneeId",
+            ARRAY(
+              SELECT user_id FROM task_members WHERE task_id = tasks.id
+              UNION
+              SELECT user_id FROM comments WHERE task_id = tasks.id
+              ORDER BY 1
+            ) AS "participantIds"
+     FROM tasks WHERE id = ANY($1::text[]) AND deleted_at IS NULL AND purged_at IS NULL`,
+    taskIds,
+  );
+  const taskUpdates = tasks.map((task) => {
+    const update = updates.get(task.id) ?? {
+      before: task,
+      after: task,
+      taskTitle: teamTaskPreview(task.title),
+    };
+    return {
+      taskId: task.id,
+      ...update,
+      recipients: [...new Set([
+        update.before.assigneeId,
+        update.after.assigneeId,
+        ...task.participantIds,
+      ])].filter((id) => id !== null),
+    };
+  });
+  const candidates = new Set([actorId, ...taskUpdates.flatMap(({ recipients }) => recipients)]);
   if (candidates.size === 1) return [];
 
   const members = await sql.exec<{ id: string; name: string }>(
@@ -141,7 +157,7 @@ export async function writeTeamTaskNotifications(
   if (actorName === undefined) return [];
 
   const byRecipient = new Map<string, { task_id: string; payload: string }[]>();
-  for (const [taskId, { before, after, taskTitle, title, description }] of updates) {
+  for (const { taskId, before, after, taskTitle, title, description, recipients } of taskUpdates) {
     const change: TeamTaskUpdatePayload = {
       spaceId,
       spaceName,
@@ -154,12 +170,13 @@ export async function writeTeamTaskNotifications(
       dueDate: changed(before.dueDate, after.dueDate),
     };
     const moved = before.assigneeId !== after.assigneeId;
-    for (const recipientId of new Set([before.assigneeId, after.assigneeId])) {
-      if (!recipientId || recipientId === actorId || !people.has(recipientId)) continue;
+    for (const recipientId of recipients) {
+      if (recipientId === actorId || !people.has(recipientId)) continue;
       const payload: TeamTaskUpdatePayload = {
         ...change,
-        assignment: moved
-          ? recipientId === after.assigneeId ? "assigned" : "reassigned"
+        assignment: !moved ? undefined
+          : recipientId === after.assigneeId ? "assigned"
+          : recipientId === before.assigneeId ? "reassigned"
           : undefined,
       };
       const rows = byRecipient.get(recipientId) ?? [];

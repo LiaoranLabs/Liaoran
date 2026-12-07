@@ -95,6 +95,8 @@ test("organization task assignment validates real members and preserves human sc
     await t.test("service creation defaults only omitted organization assignees to the verified creator", async () => {
       task = await tasks.createTask(db, { title: "Created by editor" }, { actorUserId: people.editor });
       assert.equal(task.assigneeId, people.editor);
+      const [participant] = await storage.sql.exec(`SELECT user_id FROM task_members WHERE task_id = $1`, task.id);
+      assert.equal(participant.user_id, people.editor);
       const unassigned = await tasks.createTask(db, { title: "Explicitly unassigned", assigneeId: null }, { actorUserId: people.editor });
       assert.equal(unassigned.assigneeId, null);
       const personal = await tasks.createTask(personalDb, { title: "Personal default" }, { actorUserId: people.owner });
@@ -162,6 +164,8 @@ test("organization task assignment validates real members and preserves human sc
       await mutate(mutation("UPDATE", insertedId, { assigneeId: botId, trigger: JSON.stringify(trigger) }));
       await mutate(mutation("UPDATE", insertedId, { assigneeId: people.viewer }));
       const human = await tasks.getTask(db, insertedId);
+      const [participant] = await storage.sql.exec(`SELECT user_id FROM task_members WHERE task_id = $1`, insertedId);
+      assert.equal(participant.user_id, people.editor);
       assert.equal(human.trigger, null);
       assert.equal(human.time, "09:30");
       assert.equal(human.alarmEnabled, true);

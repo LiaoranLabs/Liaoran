@@ -23,6 +23,7 @@ import { EntityMutationRejectedError } from "./errors";
 import { findProjectSection } from "../services/task-section";
 import { resolveTaskAssignee, TaskAssigneeError } from "../services/task-assignee";
 import { captureTaskRunOwners, stopHandedOffTaskRuns } from "../services/task-owner-handoff";
+import { addTaskParticipant } from "../services/task-participants";
 import {
   trackTeamTaskUpdate,
   writeTeamTaskNotifications,
@@ -172,7 +173,11 @@ async function prepareTransaction(
   if (tx.action === "DELETE") {
     if (!previous)
       return { skipSyncId: BigInt(await getEntitySyncHead(storage.sql)) };
-    if (ref.entity === "tasks") teamActivity?.updates.delete(tx.modelId);
+    if (ref.entity === "tasks") {
+      teamActivity?.updates.delete(tx.modelId);
+      if (actorUserId !== storage.tenantKey)
+        await storage.sql.exec(`DELETE FROM task_members WHERE task_id = $1`, tx.modelId);
+    }
     if (ref.entity === "comments") teamActivity?.comments.delete(tx.modelId);
     tx.payload = Object.fromEntries(
       keys.map((key, index) => [key, ref.key[index]!]),
@@ -243,6 +248,8 @@ async function prepareTransaction(
     (tx.action === "INSERT" || teamActivity.comments.has(tx.modelId))) {
     teamActivity.comments.set(tx.modelId, parsed.data.row);
   }
+  if (tx.action === "INSERT" && ref.entity === "tasks" && actorUserId && actorUserId !== storage.tenantKey)
+    await addTaskParticipant(storage.sql, tx.modelId, actorUserId);
   tx.payload = tx.action === "INSERT" ? parsed.data.row : payload;
 }
 

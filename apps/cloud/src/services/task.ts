@@ -25,6 +25,7 @@ import {
   normalizeSectionTitle,
 } from "./section";
 import { resolveTaskAssignee } from "./task-assignee";
+import { addTaskParticipant } from "./task-participants";
 import { findProjectSection } from "./task-section";
 
 import {
@@ -233,6 +234,7 @@ export async function createTask(
   const status = params.status ?? "inbox";
   const contexts = normalizeContextsForStorage(params.contexts);
   const recurrence = status === "someday" ? null : params.recurrence;
+  const creatorId = options.actorUserId === db.userId ? undefined : options.actorUserId;
   const defaultAssignee = params.assigneeId === undefined && options.actorUserId
     ? await db.sqlTransaction((sql) => resolveTaskAssignee(sql, db.userId, undefined, options.actorUserId))
     : null;
@@ -247,10 +249,13 @@ export async function createTask(
   try {
     const taskWrite = {
       entity: "tasks",
-      afterWrite: defaultAssignee ? undefined : () => db.sqlTransaction(async (sql) => {
-        const assignee = await resolveTaskAssignee(sql, db.userId, assigneeId);
-        if (assignee.human)
-          await sql.exec(`UPDATE tasks SET trigger_spec = NULL WHERE id = $1`, id);
+      afterWrite: defaultAssignee && !creatorId ? undefined : () => db.sqlTransaction(async (sql) => {
+        if (!defaultAssignee) {
+          const assignee = await resolveTaskAssignee(sql, db.userId, assigneeId);
+          if (assignee.human)
+            await sql.exec(`UPDATE tasks SET trigger_spec = NULL WHERE id = $1`, id);
+        }
+        if (creatorId) await addTaskParticipant(sql, id, creatorId);
       }),
       statement: (tx: EntityWriteDb) =>
         tx

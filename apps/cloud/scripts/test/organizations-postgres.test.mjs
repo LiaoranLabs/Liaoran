@@ -433,9 +433,12 @@ test("organization spaces enforce membership, ownership and independent billing"
     });
 
     await t.test("team task changes create independent personal notifications once per committed batch", async () => {
+      const creator = await user("TaskUpdateCreator");
       const recipient = await user("TaskUpdateRecipient");
+      await join(shared.id, creator, "editor");
       await join(shared.id, recipient, "viewer");
       const { executeEntityMutation } = loadSource("cloud/src/sync/mutate.ts");
+      const { pruneSyncHistory } = loadSource("cloud/src/sync/state.ts");
       const tenantSchema = loadSource("cloud/src/db/schema/tenant.ts");
       const { createTenantDb } = loadSource("cloud/src/db/index.ts", {
         "./schema/tenant": tenantSchema,
@@ -446,11 +449,10 @@ test("organization spaces enforce membership, ownership and independent billing"
       const personal = (member) => createTenantDb(new PostgresStore(binding, member.id), async () => {});
       const notices = (member) => listNotifications(personal(member));
       const team = new PostgresStore(binding, shared.id);
+      const participants = async (id) =>
+        (await team.sql.exec(`SELECT user_id FROM task_members WHERE task_id = $1 ORDER BY user_id`, id))
+          .map(({ user_id }) => user_id);
       const taskId = crypto.randomUUID();
-      await team.sql.exec(
-        `INSERT INTO tasks (id, title, status, assignee_id) VALUES ($1, 'Release', 'next', $2)`,
-        taskId, owner.id,
-      );
       const request = (...changes) => ({
         batchId: crypto.randomUUID(),
         transactions: changes.map(([id, payload, modelName = "tasks", action = "UPDATE"]) => ({
@@ -465,20 +467,38 @@ test("organization spaces enforce membership, ownership and independent billing"
       const send = (body, actor = editor) => executeEntityMutation({
         storage: team, request: body, actorUserId: actor.id, teamName: shared.name,
       });
+      const createdAt = new Date().toISOString();
+      await send(request([taskId, {
+        title: "Release", status: "next", kind: "user", assigneeId: owner.id,
+        createdAt, updatedAt: createdAt, revBy: editor.id,
+      }, "tasks", "INSERT"]), creator);
+      assert.deepEqual(await participants(taskId), [creator.id]);
+      await assert.rejects(() => send(request([taskId, { participantIds: editor.id }])), /Unknown mutation field/);
 
       await send(request([taskId, { priority: "high" }]));
-      await send(request([taskId, { status: "in_progress" }]), owner);
+      await team.sql.exec(
+        `UPDATE sync_entity_changes SET recorded_at = '2000-01-01'
+         WHERE entity = 'tasks' AND record_id = $1 AND change_kind = 'insert'`, taskId,
+      );
+      assert.equal((await team.transaction(() => pruneSyncHistory(team.sql))).pruned, 1);
+      assert.deepEqual(await participants(taskId), [creator.id]);
+
+      assert.deepEqual((await send(request([taskId, { status: "in_progress" }]), owner)).notificationRecipients, [creator.id]);
+      const [creatorStatus] = await notices(creator);
+      assert.deepEqual(creatorStatus.payload.status, ["next", "in_progress"]);
+      await dismiss(personal(creator), creatorStatus.id);
       await assert.rejects(() => send(request(
         [taskId, { status: "done" }],
         [crypto.randomUUID(), { status: "waiting" }],
       )), /no longer exists/);
       assert.equal((await notices(owner)).length, 0);
+      assert.equal((await notices(creator)).length, 0);
 
       const dueDate = "2027-01-04T10:00:00.000Z";
       const update = request([taskId, {
         status: "waiting", dueDate, title: "Team release", description: "Check the release build",
       }]);
-      assert.deepEqual((await send(update)).notificationRecipients, [owner.id]);
+      assert.deepEqual((await send(update)).notificationRecipients, [owner.id, creator.id]);
       assert.deepEqual((await send(update)).notificationRecipients, []);
       const [changed] = await notices(owner);
       assert.equal((await notices(owner)).length, 1);
@@ -492,8 +512,11 @@ test("organization spaces enforce membership, ownership and independent billing"
       });
       assert.equal((await notices(editor)).length, 0);
       assert.equal((await notices(outsider)).length, 0);
+      const [creatorUpdate] = await notices(creator);
+      assert.deepEqual(creatorUpdate.payload, changed.payload);
 
       await dismiss(personal(owner), changed.id);
+      await dismiss(personal(creator), creatorUpdate.id);
       assert.equal((await notices(owner)).length, 0);
 
       const commentId = crypto.randomUUID();
@@ -501,26 +524,32 @@ test("organization spaces enforce membership, ownership and independent billing"
         id: commentId, taskId, userId: editor.id, text: "Build is ready for review",
         createdAt: dueDate, updatedAt: dueDate,
       }, "comments", "INSERT"]);
-      assert.deepEqual((await send(comment)).notificationRecipients, [owner.id]);
+      assert.deepEqual((await send(comment)).notificationRecipients, [owner.id, creator.id]);
       assert.deepEqual((await send(comment)).notificationRecipients, []);
       const [commentNotice] = await notices(owner);
       assert.equal(commentNotice.payload.comment, "Build is ready for review");
+      const [creatorComment] = await notices(creator);
+      assert.deepEqual(creatorComment.payload, commentNotice.payload);
       await dismiss(personal(owner), commentNotice.id);
+      await dismiss(personal(creator), creatorComment.id);
       assert.equal((await notices(owner)).length, 0);
 
       const reassignment = await send(request([taskId, { assigneeId: recipient.id }]));
-      assert.deepEqual(reassignment.notificationRecipients, [owner.id, recipient.id]);
+      assert.deepEqual(reassignment.notificationRecipients, [owner.id, recipient.id, creator.id]);
       const [reassigned] = await notices(owner);
       assert.equal(reassigned.payload.assignment, "reassigned");
       const [assigned] = await notices(recipient);
       assert.equal(assigned.payload.assignment, "assigned");
+      const [creatorReassignment] = await notices(creator);
+      assert.equal(creatorReassignment.payload.assignment, undefined);
       await dismiss(personal(owner), reassigned.id);
+      await dismiss(personal(creator), creatorReassignment.id);
       assert.equal((await notices(owner)).length, 0);
       assert.equal((await notices(recipient)).length, 1);
       await dismiss(personal(recipient), assigned.id);
 
       const longDescription = "Update ".repeat(50);
-      assert.deepEqual((await send(request([taskId, { description: longDescription }]))).notificationRecipients, [recipient.id]);
+      assert.deepEqual((await send(request([taskId, { description: longDescription }]))).notificationRecipients, [recipient.id, creator.id]);
       const [longUpdate] = await notices(recipient);
       assert.equal(longUpdate.payload.description, `${longDescription.slice(0, 180)}…`);
       assert.deepEqual((await send(request(
@@ -528,6 +557,43 @@ test("organization spaces enforce membership, ownership and independent billing"
         [taskId, { description: longDescription }],
       ))).notificationRecipients, []);
 
+      const unassignedId = crypto.randomUUID();
+      await send(request([unassignedId, {
+        title: "Unassigned", status: "inbox", kind: "user", assigneeId: null,
+        createdAt, updatedAt: createdAt,
+      }, "tasks", "INSERT"]), creator);
+      assert.deepEqual((await send(request([unassignedId, { status: "next" }]), creator)).notificationRecipients, []);
+      assert.deepEqual(await participants(unassignedId), [creator.id]);
+      assert.deepEqual((await send(request([unassignedId, { status: "done" }]))).notificationRecipients, [creator.id]);
+
+      await team.sql.exec(
+        `INSERT INTO task_members (task_id, user_id) VALUES ($1, $2), ($1, $3)`,
+        unassignedId, viewer.id, outsider.id,
+      );
+      const participantComment = request([crypto.randomUUID(), {
+        taskId: unassignedId, userId: editor.id, text: "I reviewed this task",
+        createdAt, updatedAt: createdAt,
+      }, "comments", "INSERT"]);
+      assert.deepEqual((await send(participantComment)).notificationRecipients.sort(), [creator.id, viewer.id].sort());
+
+      const participantUpdate = request([unassignedId, { title: "Reviewed" }]);
+      assert.deepEqual(
+        (await send(participantUpdate, owner)).notificationRecipients.sort(),
+        [creator.id, editor.id, viewer.id].sort(),
+      );
+      assert.deepEqual((await send(participantUpdate, owner)).notificationRecipients, []);
+      const [commenterNotice] = await notices(editor);
+      assert.deepEqual(commenterNotice.payload.title, ["Unassigned", "Reviewed"]);
+      assert.equal((await notices(outsider)).length, 0);
+      await team.sql.exec(`DELETE FROM task_members WHERE task_id = $1 AND user_id = $2`, unassignedId, creator.id);
+      assert.deepEqual((await send(request([unassignedId, { title: "Reviewed again" }]))).notificationRecipients, [viewer.id]);
+      await send(request([unassignedId, {}, "tasks", "DELETE"]));
+      assert.deepEqual(await participants(unassignedId), []);
+
+      assert.deepEqual((await send(request([taskId, { assigneeId: creator.id }]))).notificationRecipients, [recipient.id, creator.id]);
+      await sql.exec(`DELETE FROM organization_members WHERE organization_id = $1 AND user_id = $2`, shared.id, creator.id);
+      assert.deepEqual((await send(request([taskId, { title: "Former member task" }]))).notificationRecipients, []);
+      assert.equal((await notices(creator)).length, 0);
       await sql.exec(`DELETE FROM organization_members WHERE organization_id = $1 AND user_id = $2`, shared.id, recipient.id);
       assert.equal((await notices(recipient)).length, 0);
     });
