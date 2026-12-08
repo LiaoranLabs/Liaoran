@@ -62,9 +62,16 @@ tasksRouter.post("/:taskId/attachments", (c) =>
     const stub = await getAgentByName(c.env.UserWorkspace, db.userId);
 
     const now = new Date().toISOString();
-    const existing = Array.isArray(task.attachments)
-      ? [...(task.attachments as Array<Record<string, unknown>>)]
-      : [];
+    const existing = task.attachments ?? [];
+    const uploads = new Map<
+      string,
+      {
+        target: TaskAttachmentUploadTarget;
+        title: string;
+        mimeType?: string;
+        size: number;
+      }
+    >();
 
     function targetFor(safeName: string): TaskAttachmentUploadTarget {
       return buildTaskAttachmentUploadTarget({
@@ -79,10 +86,11 @@ tasksRouter.post("/:taskId/attachments", (c) =>
       safeName: string,
     ): Promise<TaskAttachmentUploadTarget> {
       const base = targetFor(safeName);
-      const sameTask = existing.findIndex((a) =>
-        attachmentTargetMatches(a, base),
-      );
-      if (sameTask >= 0) return base;
+      if (
+        uploads.has(base.storagePath) ||
+        existing.some((attachment) => attachmentTargetMatches(attachment, base))
+      )
+        return base;
       if (!(await stub.exists(base.storagePath))) return base;
 
       const dotIdx = safeName.lastIndexOf(".");
@@ -98,7 +106,6 @@ tasksRouter.post("/:taskId/attachments", (c) =>
     for (const file of files) {
       const safeName = sanitizeUploadFilename(file.name);
       const target = await pickUploadTarget(safeName);
-      const displayTitle = file.name.replace(/^.*[\\/]/, "") || safeName;
       try {
         await stub.writeFileStream(
           target.storagePath,
@@ -114,40 +121,52 @@ tasksRouter.post("/:taskId/attachments", (c) =>
         }
         throw err;
       }
-
-      const dupIdx = existing.findIndex((a) =>
-        attachmentTargetMatches(a, target),
-      );
-      const next = {
-        id:
-          dupIdx >= 0 && typeof existing[dupIdx].id === "string"
-            ? (existing[dupIdx].id as string)
-            : crypto.randomUUID(),
-        kind: "file" as const,
-        title: displayTitle,
-        uri: target.uri,
+      uploads.set(target.storagePath, {
+        target,
+        title: file.name.replace(/^.*[\\/]/, "") || safeName,
         mimeType: file.type || undefined,
         size: file.size,
-        projectId: target.projectId,
-        path: target.path,
-        source: "manual_upload" as const,
-
-        agentId: undefined,
-        agentTaskId: undefined,
-        agentName: undefined,
-        createdAt:
-          dupIdx >= 0 && typeof existing[dupIdx].createdAt === "string"
-            ? (existing[dupIdx].createdAt as string)
-            : now,
-        updatedAt: now,
-      };
-      if (dupIdx >= 0) existing[dupIdx] = next;
-      else existing.push(next);
+      });
     }
 
-    const updated = await taskService.updateTask(db, taskId, {
-      attachments: existing,
-    });
+    const updated = await taskService.updateTaskAttachments(
+      db,
+      taskId,
+      async (attachments) => {
+        const available = (
+          await Promise.all(
+            [...uploads.values()].map(async (upload) =>
+              (await stub.exists(upload.target.storagePath)) ? upload : null,
+            ),
+          )
+        ).filter((upload) => upload !== null);
+        if (!available.length) return null;
+
+        const next = [...attachments];
+        for (const { target, title, mimeType, size } of available) {
+          const index = next.findIndex((attachment) =>
+            attachmentTargetMatches(attachment, target),
+          );
+          const prior = next[index] as Record<string, unknown> | undefined;
+          const attachment = {
+            id: typeof prior?.id === "string" ? prior.id : crypto.randomUUID(),
+            kind: "file",
+            title,
+            uri: target.uri,
+            mimeType,
+            size,
+            projectId: target.projectId,
+            path: target.path,
+            source: "manual_upload",
+            createdAt: typeof prior?.createdAt === "string" ? prior.createdAt : now,
+            updatedAt: now,
+          };
+          if (index < 0) next.push(attachment);
+          else next[index] = attachment;
+        }
+        return next;
+      },
+    );
     if (!updated) return c.json({ error: "Not found" }, 404);
 
     c.executionCtx.waitUntil(
@@ -164,24 +183,23 @@ tasksRouter.delete("/:taskId/attachments/:attachmentId", (c) =>
   withAuthedTenantDb(c, async (user, db) => {
     const taskId = c.req.param("taskId");
     const attachmentId = c.req.param("attachmentId");
-    const task = await taskService.getTask(db, taskId);
-    if (!task) return c.json({ error: "Not found" }, 404);
+    if (!(await taskService.getTask(db, taskId)))
+      return c.json({ error: "Not found" }, 404);
 
-    const existing = Array.isArray(task.attachments)
-      ? (task.attachments as Array<Record<string, unknown>>)
-      : [];
-    const nextAttachments = existing.filter((attachment) => {
-      return attachment?.id !== attachmentId;
-    });
-
-    if (nextAttachments.length === existing.length) {
+    const updated = await taskService.updateTaskAttachments(
+      db,
+      taskId,
+      (attachments) => {
+        const next = attachments.filter(
+          (attachment) =>
+            (attachment as { id?: unknown } | null)?.id !== attachmentId,
+        );
+        return next.length < attachments.length ? next : null;
+      },
+    );
+    if (!updated) {
       return c.json({ error: "Attachment not found" }, 404);
     }
-
-    const updated = await taskService.updateTask(db, taskId, {
-      attachments: nextAttachments,
-    });
-    if (!updated) return c.json({ error: "Not found" }, 404);
 
     c.executionCtx.waitUntil(
       broadcastToUser(c.env.UserData, db.userId, {

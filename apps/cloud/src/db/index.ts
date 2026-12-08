@@ -41,10 +41,7 @@ export interface EntitySyncStatement<Result extends EntityRows = EntityRows> {
   previousKeys?: readonly (readonly string[])[];
   previousKeyFromReturned?: readonly ({ column: string } | { value: string })[];
 }
-type EntitySyncStatements = readonly [
-  EntitySyncStatement,
-  ...EntitySyncStatement[],
-];
+type EntitySyncStatements = readonly EntitySyncStatement[];
 type EntitySyncPlan<Entries extends EntitySyncStatements> =
   | Entries
   | (() => Promise<Entries>);
@@ -247,11 +244,13 @@ export class TenantDb {
         head: await getEntitySyncHead(this.store.sql),
       };
     });
-    await this.afterCommit({
-      head: execution.head,
-      published: execution.published,
-      changed: execution.changed,
-    });
+    if (execution.results.length > 0) {
+      await this.afterCommit({
+        head: execution.head,
+        published: execution.published,
+        changed: execution.changed,
+      });
+    }
     return execution.results as EntitySyncResults<Entries>;
   }
 }

@@ -623,6 +623,7 @@ test("organization spaces enforce membership, ownership and independent billing"
         "./services/agent": {},
         "./services/agent-dispatch": {},
         "./services/comment": {},
+        "./services/task": {},
         "./services/task-owner-handoff": load("cloud/src/services/task-owner-handoff.ts", {
           "@liaoran/shared": load("../packages/shared/src/task-review.ts"),
         }),

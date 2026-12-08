@@ -616,11 +616,20 @@ export class UserWorkspace extends Agent<Env> {
     path = normalizeWorkspacePath(path);
     if (path === WORKSPACE_ROOT)
       throw new Error("EPERM: cannot remove the workspace root");
-    await this.runWorkspaceMutation(() => this.workspace.rm(path, options), {
-      type: "delete",
-      path,
-      entryType: "file",
-    });
+    await this.runWorkspaceMutation(
+      async () => {
+        await this.workspace.rm(path, options);
+        const userData = this.env.UserData.get(
+          this.env.UserData.idFromName(this.name),
+        );
+        await userData.removeAttachmentsForWorkspacePath(
+          this.name,
+          path,
+          options?.recursive === true,
+        );
+      },
+      { type: "delete", path, entryType: "file" },
+    );
   }
 
   async cp(

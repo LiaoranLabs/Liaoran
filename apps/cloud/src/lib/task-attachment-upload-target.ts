@@ -54,9 +54,11 @@ export function buildTaskAttachmentUploadTarget({
 }
 
 export function attachmentTargetMatches(
-  attachment: Record<string, unknown>,
+  value: unknown,
   target: TaskAttachmentUploadTarget,
 ): boolean {
+  if (!value || typeof value !== "object") return false;
+  const attachment = value as Record<string, unknown>;
   const attachmentProjectId =
     typeof attachment.projectId === "string" ? attachment.projectId : undefined;
   return (

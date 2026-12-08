@@ -17,6 +17,7 @@ import {
   startAgentExecutionRun,
 } from "./services/agent-dispatch";
 import { getComment } from "./services/comment";
+import { removeAttachmentsForWorkspacePath } from "./services/task";
 import { listActiveTasksForTask } from "./services/task-workflow";
 import {
   drainTaskOwnerCancellations,
@@ -263,6 +264,18 @@ export class UserData extends DurableObject<Env> {
           input.ownerUserId,
           input.ids,
         ),
+    );
+  }
+  async removeAttachmentsForWorkspacePath(
+    userId: string,
+    path: string,
+    recursive: boolean,
+  ): Promise<void> {
+    await this.requireDatabase(userId);
+    await removeAttachmentsForWorkspacePath(
+      this.createInternalTenantDb(userId),
+      path,
+      recursive,
     );
   }
   private async touchUserActivityThrottled(): Promise<void> {

@@ -418,6 +418,37 @@ test("the owner checks declared upload sizes before storing and reports root err
   assert.equal(await files.readFile("/workspace/file"), "four");
 });
 
+test("workspace deletion cleans up task attachments after the file is removed", async (t) => {
+  const { owner, files } = ownerFixture(t);
+  const path = "/workspace/uploads/report.md";
+  await files.writeFile(path, "report");
+  const removeAttachmentsForWorkspacePath = t.mock.fn(async () => {
+    assert.equal(await files.readFile(path), null);
+  });
+  owner.env.UserData = {
+    idFromName: (name) => name,
+    get: () => ({ removeAttachmentsForWorkspacePath }),
+  };
+
+  await assert.rejects(owner.rm("/uploads"), { code: "ENOTEMPTY" });
+  assert.equal(removeAttachmentsForWorkspacePath.mock.callCount(), 0);
+
+  const options = { recursive: true, force: true };
+  removeAttachmentsForWorkspacePath.mock.mockImplementationOnce(async () => {
+    assert.equal(await files.readFile(path), null);
+    throw new Error("Task storage unavailable");
+  });
+  await assert.rejects(owner.rm("/uploads/./", options), /Task storage unavailable/);
+  await owner.rm("/uploads", options);
+  assert.deepEqual(
+    removeAttachmentsForWorkspacePath.mock.calls.map((call) => call.arguments),
+    [
+      ["test-user", "/workspace/uploads", true],
+      ["test-user", "/workspace/uploads", true],
+    ],
+  );
+});
+
 test("the owner's mutation queue continues after a quota failure", async (t) => {
   const { owner, files } = ownerFixture(t);
   let calls = 0;

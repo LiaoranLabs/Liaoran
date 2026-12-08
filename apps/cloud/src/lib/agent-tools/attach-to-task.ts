@@ -52,17 +52,6 @@ interface ExistingAttachment {
   updatedAt?: string;
 }
 
-function parseExistingAttachments(raw: unknown): ExistingAttachment[] {
-  if (Array.isArray(raw)) return raw as ExistingAttachment[];
-  if (typeof raw !== "string" || raw.length === 0) return [];
-  try {
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as ExistingAttachment[]) : [];
-  } catch {
-    return [];
-  }
-}
-
 export function createAttachToTaskTool(deps: ToolDeps) {
   return tool({
     description: [
@@ -96,7 +85,6 @@ export function createAttachToTaskTool(deps: ToolDeps) {
         title: string;
         projectId: string | null;
         recurrence?: unknown;
-        attachments?: unknown;
       } | null;
       if (!task) {
         return toolErr("not_found", `Task ${taskId} not found.`);
@@ -126,71 +114,65 @@ export function createAttachToTaskTool(deps: ToolDeps) {
 
       const projectId = task.projectId;
 
-      const exists = await deps.workspace.exists(args.path).catch(() => false);
-      if (!exists) {
-        return toolErr(
-          "file_not_found",
-          `File not found in your workspace: ${args.path}. Write it first, or check the path is correct.`,
-        );
-      }
-
       const now = new Date().toISOString();
       const title =
         (args.title ?? basename(args.path)).trim() || basename(args.path);
 
       const uri = `/workspace?path=${encodeURIComponent(args.path)}`;
 
-      const existing = parseExistingAttachments(task.attachments);
-      const dupIdx = existing.findIndex(
-        (a) => a.projectId === projectId && a.path === args.path,
-      );
-
-      let nextAttachments: ExistingAttachment[];
-      let action: "created" | "updated";
-      if (dupIdx >= 0) {
-        const prior = existing[dupIdx];
-        nextAttachments = [...existing];
-        nextAttachments[dupIdx] = {
-          ...prior,
-          title,
-          uri,
-          agentId: deps.agentId,
-          agentTaskId: deps.agentTaskId,
-          agentName: deps.agentName ?? prior.agentName,
-          updatedAt: now,
-        };
-        action = "updated";
-      } else {
-        nextAttachments = [
-          ...existing,
-          {
-            id: crypto.randomUUID(),
-            kind: "file",
-            title,
-            uri,
-            projectId,
-            path: args.path,
-            source: "agent_write",
-            agentId: deps.agentId,
-            agentTaskId: deps.agentTaskId,
-            agentName: deps.agentName ?? undefined,
-            createdAt: now,
-            updatedAt: now,
-          },
-        ];
-        action = "created";
-      }
-
-      const updated = await taskService.updateTask(
+      let action: "created" | "updated" = "created";
+      let fileMissing = false;
+      const updated = await taskService.updateTaskAttachments(
         deps.db,
         taskId,
-        { attachments: nextAttachments },
-        { actor: "agent", agentTaskId: deps.agentTaskId },
+        async (attachments) => {
+          if (!(await deps.workspace.exists(args.path).catch(() => false))) {
+            fileMissing = true;
+            return null;
+          }
+
+          const next = [...attachments] as ExistingAttachment[];
+          const index = next.findIndex(
+            (attachment) =>
+              attachment?.projectId === projectId && attachment.path === args.path,
+          );
+          const prior = next[index];
+          const attachment: ExistingAttachment = {
+            ...(prior ?? {
+              id: crypto.randomUUID(),
+              kind: "file",
+              projectId,
+              path: args.path,
+              source: "agent_write",
+              createdAt: now,
+            }),
+            title,
+            uri,
+            agentId: deps.agentId,
+            agentTaskId: deps.agentTaskId,
+            agentName: deps.agentName ?? prior?.agentName,
+            updatedAt: now,
+          };
+          if (index < 0) next.push(attachment);
+          else {
+            next[index] = attachment;
+            action = "updated";
+          }
+          return next;
+        },
+        deps.agentTaskId,
       );
 
-      if (updated) {
-        await deps.broadcast({ type: "task.updated", task: updated });
+      if (!updated) {
+        return fileMissing
+          ? toolErr(
+              "file_not_found",
+              `File not found in your workspace: ${args.path}. Write it first, or check the path is correct.`,
+            )
+          : toolErr("not_found", `Task ${taskId} not found.`);
       }
+
+      await deps.broadcast({ type: "task.updated", task: updated });
 
       return toolOk({
         action,

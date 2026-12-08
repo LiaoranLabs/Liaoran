@@ -237,6 +237,7 @@ test("organization task assignment validates real members and preserves human sc
         "@liaoran/shared": shared,
         "../services/task-owner-handoff": handoff,
         "../services/agent-task": agentTasks,
+        "../services/agent-dispatch": { readTaskAiMode: async () => "low" },
         "./plan-gated-tools": { PLAN_GATED_TOOLS: {} },
         "./liaoran-sub-agent": { LiaoranSubAgent: class {} },
         "../lib/log": { log: { info() {}, warn() {} }, errorMessage: String },
@@ -480,13 +481,13 @@ test("organization task assignment validates real members and preserves human sc
         }
         if (level === "low") {
           const first = await parent.beforeStep();
-          await db.update(tenantSchema.tasks).set({ energyLevel: "high" }).where(eq(tenantSchema.tasks.id, task.id));
+          await tasks.updateTask(db, task.id, { energyLevel: "high" });
           const second = await parent.beforeStep();
           assert.equal(first.model.modelId, "low-model");
           assert.equal(second.model.modelId, "high-model");
           await parent.onStepFinish({ usage: { inputTokens: 1_000_000, outputTokens: 0 } });
           assert.equal(receipts.at(-1).mode, "high");
-          await db.update(tenantSchema.tasks).set({ energyLevel: null }).where(eq(tenantSchema.tasks.id, task.id));
+          await tasks.updateTask(db, task.id, { energyLevel: null });
           assert.equal((await parent.beforeStep()).model.modelId, "low-model");
         }
       }

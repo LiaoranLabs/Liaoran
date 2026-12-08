@@ -12,12 +12,17 @@ import {
   type TaskRecurrence,
   type TaskTrigger,
 } from "@liaoran/shared";
-import { and, eq, isNull, notInArray, sql } from "drizzle-orm";
+import { resolveAttachmentWorkspacePath } from "@liaoran/shared/files/task-attachment-preview";
+import { WORKSPACE_ROOT } from "@liaoran/shared/files/workspace-display";
+import { and, eq, isNotNull, isNull, ne, notInArray, sql } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
+import { resolveProjectPath, withTrailingSlash } from "../agent/workspace-paths";
 import * as schema from "../db/schema/tenant";
 import { toIsoOrNull } from "../lib/dates";
+import { normalizeWorkspacePath } from "../lib/workspace-upload-path";
 import { listLabelsForTasks, taskContextLabelWrites } from "./label";
 import { getProjectById } from "./project";
+import { resolveProjectDir } from "./project-workspace";
 import {
   createSectionWrite,
   INVALID_SECTION_TITLE,
@@ -355,6 +360,124 @@ export async function getTask(db: Db, id: string) {
   if (!row) return null;
   const labelsByTaskId = await listLabelsForTasks(db, [id]);
   return { ...toWireTask(row), labels: labelsByTaskId.get(id) ?? [] };
+}
+
+function taskAttachmentWrite(
+  id: string,
+  attachments: unknown[],
+  updatedAt: string,
+  agentTaskId?: string,
+) {
+  return {
+    entity: "tasks",
+    statement: (tx: EntityWriteDb) =>
+      tx
+        .update(schema.tasks)
+        .set({
+          attachments: toJsonString(attachments),
+          updatedAt,
+          ...(agentTaskId && agentReviewStamp(agentTaskId, updatedAt)),
+        })
+        .where(and(eq(schema.tasks.id, id), isNull(schema.tasks.deletedAt)))
+        .returning({ id: schema.tasks.id }),
+  } as const;
+}
+
+export async function updateTaskAttachments(
+  db: Db,
+  id: string,
+  edit: (attachments: unknown[]) => unknown[] | null | Promise<unknown[] | null>,
+  agentTaskId?: string,
+) {
+  const [rows] = await runEntitySyncTransaction(db, async () => {
+    const [task] = await db
+      .select({ attachments: schema.tasks.attachments })
+      .from(schema.tasks)
+      .where(and(eq(schema.tasks.id, id), isNull(schema.tasks.deletedAt)));
+    if (!task) return [];
+    const next = await edit(parseAttachmentsForWire(task.attachments) ?? []);
+    return next
+      ? [taskAttachmentWrite(id, next, new Date().toISOString(), agentTaskId)]
+      : [];
+  });
+  return rows?.length ? getTask(db, id) : null;
+}
+
+async function storedAttachmentWorkspacePath(
+  value: unknown,
+  getProjectDir: (projectId: string) => Promise<string>,
+) {
+  if (!value || typeof value !== "object") return null;
+  const { kind, uri, path, projectId } = value as Record<string, unknown>;
+  if (kind !== "file") return null;
+
+  const uriPath = resolveAttachmentWorkspacePath({
+    uri: typeof uri === "string" ? uri : undefined,
+  });
+  if (uriPath && !uriPath.includes("\0")) return normalizeWorkspacePath(uriPath);
+  if (typeof path !== "string" || !path.startsWith("/") || path.includes("\0"))
+    return null;
+
+  const normalized = normalizeWorkspacePath(path);
+  if (typeof projectId !== "string" || path.startsWith(`${WORKSPACE_ROOT}/`))
+    return normalized;
+
+  const projectDir = await getProjectDir(projectId);
+  return normalized.startsWith(withTrailingSlash(projectDir))
+    ? normalized
+    : normalizeWorkspacePath(resolveProjectPath(projectDir, path));
+}
+
+export async function removeAttachmentsForWorkspacePath(
+  db: Db,
+  path: string,
+  recursive: boolean,
+): Promise<void> {
+  const prefix = recursive ? withTrailingSlash(path) : undefined;
+  const plan = async () => {
+    const tasks = await db
+      .select({ id: schema.tasks.id, attachments: schema.tasks.attachments })
+      .from(schema.tasks)
+      .where(
+        and(
+          isNull(schema.tasks.deletedAt),
+          isNotNull(schema.tasks.attachments),
+          ne(schema.tasks.attachments, "[]"),
+        ),
+      );
+    const projectDirs = new Map<string, Promise<string>>();
+    function getProjectDir(projectId: string) {
+      let dir = projectDirs.get(projectId);
+      if (!dir) {
+        dir = resolveProjectDir(db, projectId);
+        projectDirs.set(projectId, dir);
+      }
+      return dir;
+    }
+
+    const writes = [];
+    const now = new Date().toISOString();
+    for (const task of tasks) {
+      const attachments = parseAttachmentsForWire(task.attachments);
+      if (!attachments?.length) continue;
+      const paths = await Promise.all(
+        attachments.map((attachment) =>
+          storedAttachmentWorkspacePath(attachment, getProjectDir),
+        ),
+      );
+      const kept = attachments.filter((_, index) => {
+        const attachmentPath = paths[index];
+        return (
+          attachmentPath !== path &&
+          !(prefix && attachmentPath?.startsWith(prefix))
+        );
+      });
+      if (kept.length < attachments.length)
+        writes.push(taskAttachmentWrite(task.id, kept, now));
+    }
+    return writes;
+  };
+  if ((await plan()).length > 0) await runEntitySyncTransaction(db, plan);
 }
 
 export interface ListTasksParams {
