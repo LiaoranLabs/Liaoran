@@ -5,6 +5,7 @@ import {
   isAwaitingReviewTask,
   taskEventScheduleChange,
   taskIdleStatusKey,
+  taskTerminalRunId,
   TASK_EVENTS,
   TASK_EVENT_MENU_KEYS,
   type Task,
@@ -16,10 +17,10 @@ import {
   isLiaoranOwned,
   localizeDefaultAgentName,
 } from "@liaoran/shared/agent/display-name";
-import { router } from "expo-router";
 import {
   CheckCircle2,
   Clock3,
+  Logs,
   MessageCircle,
   Play,
   RotateCw,
@@ -43,6 +44,7 @@ import { Icon as UiIcon } from "./ui/icon";
 import { useAutoAckTaskOnMount } from "../lib/use-agent-review";
 import { confirmDestructive, showAlert } from "../lib/alerts";
 import { useI18n } from "../lib/i18n";
+import { openAgentTerminal } from "../lib/navigation";
 import { formatCopy } from "../lib/i18n-format";
 import { useAfterSheetDismiss } from "../lib/use-after-sheet-dismiss";
 import { cn } from "../lib/utils";
@@ -82,6 +84,35 @@ function runStatusBadge(status: AgentTaskRow["status"]): StatusBadge {
   return { Icon: XCircle, classes: TONE_CLASSES.neutral };
 }
 
+export function TaskAgentTerminalButton({
+  task,
+  onBeforeOpen,
+}: {
+  task: Task;
+  onBeforeOpen?: () => void;
+}) {
+  const { t } = useI18n();
+  const { data: runs = [] } = useAgentTasks(task.id);
+  const runId = taskTerminalRunId(task, runs);
+  if (!runId) return null;
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={() => {
+        onBeforeOpen?.();
+        openAgentTerminal(runId);
+      }}
+      className="min-h-11 flex-row items-center gap-1.5 rounded-md border border-border px-3 active:bg-muted"
+    >
+      <UiIcon as={Logs} size={16} className="text-muted-foreground" />
+      <Text className="text-foreground text-sm font-medium">
+        {t("terminal.open")}
+      </Text>
+    </Pressable>
+  );
+}
+
 export function AgentActivityBanner({
   task,
   onReplyPress,
@@ -115,14 +146,13 @@ export function AgentActivityBanner({
     });
     const stopLabel = isWaitingReply ? t("common.cancel") : t("terminal.stop");
     const startedAt = active.startedAt ?? active.createdAt;
-    const openTerminal = () =>
-      router.push({
-        pathname: "/agents/tasks/[agentTaskId]/terminal",
-        params: { agentTaskId: active.id },
-      });
     return (
       <Pressable
-        onPress={isDiscussion && onReplyPress ? onReplyPress : openTerminal}
+        onPress={
+          isDiscussion && onReplyPress
+            ? onReplyPress
+            : () => openAgentTerminal(active.id)
+        }
         className={cn(
           "mx-4 mt-3 flex-row items-center rounded-md border px-3.5 py-3 active:opacity-80",
           isDiscussion
@@ -173,15 +203,9 @@ export function AgentActivityBanner({
     const touchedAt = task.agentLastTouchedAt
       ? formatRelativeTime(task.agentLastTouchedAt, locale)
       : "just now";
-    const openTerminal = () =>
-      router.push({
-        pathname: "/agents/tasks/[agentTaskId]/terminal",
-        params: { agentTaskId: reviewRunId },
-      });
-
     return (
       <Pressable
-        onPress={openTerminal}
+        onPress={() => openAgentTerminal(reviewRunId)}
         accessibilityRole="button"
         className="mx-4 mt-3 flex-row items-start rounded-md border border-review-border bg-review px-3.5 py-3 active:opacity-80"
       >
@@ -304,11 +328,7 @@ export function TaskAgentActionSheet({
       { agentId, taskId: task.id, mode },
       {
         onSuccess: (result) => {
-          if (!result?.id) return;
-          router.push({
-            pathname: "/agents/tasks/[agentTaskId]/terminal",
-            params: { agentTaskId: result.id },
-          });
+          if (result?.id) openAgentTerminal(result.id);
         },
         onError: showRunError,
       },
@@ -484,12 +504,7 @@ export function TaskAutomationLine({
       )}
       {lastRun && (
         <Pressable
-          onPress={() =>
-            router.push({
-              pathname: "/agents/tasks/[agentTaskId]/terminal",
-              params: { agentTaskId: lastRun.id },
-            })
-          }
+          onPress={() => openAgentTerminal(lastRun.id)}
           hitSlop={8}
           accessibilityRole="button"
           accessibilityLabel={`${t("task.detail.agent.lastRun")} · ${t(AGENT_TASK_STATUS_LABEL_KEYS[lastRun.status])} · ${lastRunRelativeTime}`}

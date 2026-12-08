@@ -95,3 +95,15 @@ export function findActiveAgentRun<R extends { status: string }>(
 ): R | undefined {
   return rows.find((row) => isActiveAgentTaskStatus(row.status));
 }
+
+export function taskTerminalRunId(
+  task: Pick<TaskReviewFields, "agentLastRunId">,
+  newestFirstRuns: readonly { id: string; status: string }[],
+): string | null {
+  return (
+    findActiveAgentRun(newestFirstRuns)?.id ??
+    newestFirstRuns[0]?.id ??
+    task.agentLastRunId ??
+    null
+  );
+}

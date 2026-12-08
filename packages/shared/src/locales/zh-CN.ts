@@ -374,7 +374,7 @@ export const zhCN: TranslationDictionary = {
   "kanban.renameSectionFailed": "无法重命名分组。",
 
   "terminal.title": "智能体活动",
-  "terminal.open": "打开活动记录",
+  "terminal.open": "日志",
   "terminal.waiting": "等待活动更新…",
   "terminal.activity": "执行过程",
   "terminal.working": "正在处理…",

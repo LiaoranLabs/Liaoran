@@ -6,6 +6,7 @@ import {
   formatLocalDateTime,
   taskEventScheduleChange,
   taskIdleStatusKey,
+  taskTerminalRunId,
   type TaskEvent,
   resolveCommentComposerWake,
   type Task,
@@ -42,6 +43,7 @@ import {
   FolderX,
   Layers,
   Loader2,
+  Logs,
   Minus,
   Paperclip,
   Pencil,
@@ -1334,6 +1336,7 @@ function TaskAgentCluster({
   const liaoranOwned = isLiaoranOwned(task.assigneeId, agents);
 
   const activeRun = findActiveAgentRun(agentTasks);
+  const terminalRunId = taskTerminalRunId(task, agentTasks);
   const indicator = activeRun ? agentRunIndicator(activeRun.status) : null;
   const brandName = t("brand.agentName");
   const runName = getAgentDisplayName(assignee ?? secretary, brandName);
@@ -1424,7 +1427,7 @@ function TaskAgentCluster({
     liaoranOwned && !isBound ? t("task.detail.liaoran.dispatchUnbound") : null;
 
   return (
-    <div className="flex items-center gap-1.5">
+    <div className="flex max-w-full flex-wrap items-center gap-1.5 sm:justify-end">
       <Popover
         open={pickerOpen}
         onOpenChange={(next) => {
@@ -1484,6 +1487,19 @@ function TaskAgentCluster({
           <span>{t(indicator.labelKey)}</span>
         </button>
       ) : null}
+      {terminalRunId && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="rounded-full text-xs"
+          aria-haspopup="dialog"
+          onClick={() => openAgentTerminal(terminalRunId)}
+        >
+          <Logs aria-hidden="true" />
+          {t("terminal.open")}
+        </Button>
+      )}
     </div>
   );
 }

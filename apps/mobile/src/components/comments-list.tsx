@@ -20,7 +20,6 @@ import {
   filterComposerCandidates,
   type ComposerTrigger,
 } from "@liaoran/shared/util/composer-triggers";
-import { router } from "expo-router";
 import {
   CheckCircle2,
   ChevronDown,
@@ -53,6 +52,7 @@ import { useAgentTasks, useAgents, type useRunAgent } from "../lib/use-agents";
 import { useComments, type useCreateComment } from "../lib/use-comments";
 import { useWorkspaceSkills } from "../lib/use-workspace-skills";
 import { useI18n } from "../lib/i18n";
+import { openAgentTerminal } from "../lib/navigation";
 import type { CommentDraft } from "../lib/comment-draft";
 import { singleLineInputStyle } from "../styles/text-metrics";
 import { MarkdownViewer } from "./markdown-viewer";
@@ -94,13 +94,6 @@ function removeDesktopShortcutHint(label: string): string {
   return label
     .replace(/\s*\(⌘\+Enter to post\)\s*$/, "")
     .replace(/\s*（⌘\+Enter 发送）\s*$/, "");
-}
-
-function openAgentTerminal(agentTaskId: string) {
-  router.push({
-    pathname: "/agents/tasks/[agentTaskId]/terminal",
-    params: { agentTaskId },
-  });
 }
 
 export const CommentsList = memo(function CommentsList({
@@ -184,12 +177,7 @@ export const CommentsList = memo(function CommentsList({
             return (
               <Pressable
                 key={item.key}
-                onPress={() =>
-                  router.push({
-                    pathname: "/agents/tasks/[agentTaskId]/terminal",
-                    params: { agentTaskId: item.runId },
-                  })
-                }
+                onPress={() => openAgentTerminal(item.runId)}
                 className="flex-row items-center justify-center gap-1.5 border-b border-hairline px-4 py-1.5 active:opacity-70"
               >
                 <UiIcon

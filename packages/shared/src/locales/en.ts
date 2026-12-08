@@ -386,7 +386,7 @@ export const en: TranslationDictionary = {
   "kanban.renameSectionFailed": "Could not rename section.",
 
   "terminal.title": "Agent activity",
-  "terminal.open": "Open activity",
+  "terminal.open": "Logs",
   "terminal.waiting": "Waiting for activity…",
   "terminal.activity": "Activity",
   "terminal.working": "Working…",

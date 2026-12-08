@@ -247,6 +247,7 @@ export function useTaskDetailEditor(
     hasDescriptionText,
     patch,
     commitTitleDraft,
+    saveDrafts,
     handleSave,
     handleStatusSelect,
   };

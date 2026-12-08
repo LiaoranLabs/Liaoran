@@ -10,3 +10,10 @@ export function safeBack(fallback: FallbackRoute = "/(tabs)/today") {
 
   router.replace(fallback);
 }
+
+export function openAgentTerminal(agentTaskId: string) {
+  router.push({
+    pathname: "/agents/tasks/[agentTaskId]/terminal",
+    params: { agentTaskId },
+  });
+}

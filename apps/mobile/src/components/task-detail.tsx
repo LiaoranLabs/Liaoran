@@ -49,6 +49,7 @@ import { getVariantDisplay } from "./status-picker-sheet.helpers";
 import {
   AgentActivityBanner,
   TaskAgentActionSheet,
+  TaskAgentTerminalButton,
   TaskAutomationLine,
 } from "./task-agent-section";
 import {
@@ -273,6 +274,7 @@ function TaskDetailContent({
     liaoranOwned,
     replyTo,
     runCommentAgent,
+    saveDrafts,
     scrollRef,
     setActivityToggled,
     setAgentActionOpen,
@@ -312,13 +314,19 @@ function TaskDetailContent({
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={["top", "bottom"]}>
-      <View className="flex-row items-center justify-end px-4 py-3.5 border-b border-hairline">
+      <View className="flex-row items-center justify-end gap-3 border-b border-hairline px-4 py-1">
         <TaskSourceSyncButton
           taskId={task.id}
           disabled={titleFocused || descriptionOpen}
           onBeforeSync={flushPendingDescription}
         />
-        <Pressable onPress={handleSave} hitSlop={8} accessibilityRole="button">
+        <TaskAgentTerminalButton task={task} onBeforeOpen={saveDrafts} />
+        <Pressable
+          onPress={handleSave}
+          hitSlop={8}
+          accessibilityRole="button"
+          className="min-h-11 justify-center"
+        >
           <Text className="text-primary text-base font-medium">
             {t("common.save")}
           </Text>
@@ -743,17 +751,20 @@ function ReadOnlyTask({
       className="flex-1 bg-background"
       contentContainerClassName="pb-8"
     >
-      <View className="flex-row items-center justify-between border-b border-border p-4">
+      <View className="flex-row flex-wrap items-center justify-between gap-2 border-b border-border p-4">
         <Text className="text-muted-foreground text-sm">
           {t("spaces.readOnly")}
         </Text>
-        <Pressable
-          accessibilityRole="button"
-          onPress={onClose}
-          className="min-h-11 justify-center px-3"
-        >
-          <Text className="text-foreground">{t("task.detail.close")}</Text>
-        </Pressable>
+        <View className="flex-row items-center gap-2">
+          <TaskAgentTerminalButton task={task} />
+          <Pressable
+            accessibilityRole="button"
+            onPress={onClose}
+            className="min-h-11 justify-center px-3"
+          >
+            <Text className="text-foreground">{t("task.detail.close")}</Text>
+          </Pressable>
+        </View>
       </View>
       <View className="gap-4 p-4">
         <Text selectable className="text-foreground text-2xl font-semibold">
