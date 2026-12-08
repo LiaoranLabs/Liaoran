@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ownerFilterForSpace } from "@liaoran/shared";
+import { ownerFiltersForSpace } from "@liaoran/shared";
 import { getSpaceSnapshot, subscribeSpace } from "./space-store";
 import { DEFAULT_TASK_FILTERS, type TaskFilters } from "../lib/task-filters";
 import {
@@ -34,19 +34,16 @@ function ownerPreferences(): Record<OwnerBucket, TaskFilters["owner"]> {
   const key = ownerScope();
   let preferences = owners.get(key);
   if (!preferences) {
-    preferences = { calendar: "mine", lists: DEFAULT_TASK_FILTERS.owner };
+    preferences = { calendar: ["mine"], lists: DEFAULT_TASK_FILTERS.owner };
     owners.set(key, preferences);
   }
   return preferences;
 }
 
 function validOwner(value: unknown, bucket: OwnerBucket): TaskFilters["owner"] {
-  const owner = ownerFilterForSpace(
-    value,
-    getSpaceSnapshot().space?.kind === "organization",
-  );
-  if (owner === value) return owner;
-  return bucket === "calendar" ? "mine" : DEFAULT_TASK_FILTERS.owner;
+  const organization = getSpaceSnapshot().space?.kind === "organization";
+  if (value == null) return bucket === "calendar" ? ["mine"] : [];
+  return ownerFiltersForSpace(value, organization);
 }
 const listeners = new Set<() => void>();
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { Task } from "./schemas/index.ts";
-import { TaskOwnerFilter, TaskQueryInput } from "./schemas/index.ts";
+import { TaskOwnerFilter, TaskOwnerFilterSelection, TaskOwnerFilterValue, TaskQueryInput } from "./schemas/index.ts";
 import { taskDueDate } from "./task-schedule.ts";
 import {
   DEFAULT_OPEN_TASK_STATUSES,
@@ -12,6 +12,7 @@ import {
   matchesAllTaskFilters,
   matchesTaskContexts,
   matchesTaskOwner,
+  ownerFiltersForSpace,
   taskOwnerForMember,
   taskOwnerMemberId,
   overdueDropDueDate,
@@ -354,6 +355,49 @@ describe("task owner filter", () => {
       assert.equal(TaskOwnerFilter.safeParse(owner).success, false);
       assert.equal(TaskQueryInput.safeParse({ owner }).success, false);
     }
+  });
+
+  it("normalizes legacy and multiple selections for each space", () => {
+    assert.deepEqual(ownerFiltersForSpace("mine", false), ["mine"]);
+    assert.deepEqual(ownerFiltersForSpace("all", true), []);
+    assert.deepEqual(ownerFiltersForSpace(null, true), []);
+    assert.deepEqual(ownerFiltersForSpace(["mine", "mine", "unassigned", "member:other", "invalid"], true), ["mine", "unassigned", "member:other"]);
+    assert.deepEqual(ownerFiltersForSpace(["mine", "unassigned", "member:other", "liaoran"], false), ["mine", "liaoran"]);
+    assert.deepEqual(ownerFiltersForSpace(["mine", "all"], true), []);
+  });
+
+  it("matches owner selections with OR semantics through the filter pipeline", () => {
+    const tasks = [
+      task({ id: "mine", assigneeId: "human" }),
+      task({ id: "other", assigneeId: "other" }),
+      task({ id: "none", assigneeId: null }),
+      task({ id: "bot", assigneeId: "liaoran" }),
+    ];
+    const options = { agents, currentUserId: "human" };
+    const select = (owner: MobileTaskFilterState["owner"]) =>
+      applyTaskFilterState(tasks, {}, filters({ owner }), new Date(), options).map((row) => row.id);
+    assert.deepEqual(select(["mine", "unassigned", "member:other"]), ["mine", "other", "none"]);
+    assert.deepEqual(select(["liaoran", "member:other"]), ["other", "bot"]);
+    assert.deepEqual(select([]), ["mine", "other", "none", "bot"]);
+    assert.deepEqual(select(["mine", "all"]), ["mine", "other", "none", "bot"]);
+    assert.deepEqual(select("mine"), ["mine"]);
+    for (const owner of [[], ["all"], ["mine", "all"]] as MobileTaskFilterState["owner"][]) {
+      assert.equal(isDefaultMobileTaskFilters(filters({ owner })), true);
+    }
+    assert.equal(isDefaultMobileTaskFilters(filters({ owner: ["mine", "unassigned"] })), false);
+  });
+
+  it("exports and validates legacy and array owner schemas", () => {
+    for (const owner of ["mine", [], ["mine", "unassigned", "member:other"], ["all", "mine"]]) {
+      assert.deepEqual(TaskOwnerFilterValue.parse(owner), owner);
+      assert.deepEqual(TaskQueryInput.parse({ owner }).owner, owner);
+    }
+    assert.deepEqual(TaskOwnerFilterSelection.parse(["mine", "liaoran"]), ["mine", "liaoran"]);
+    for (const owner of [["mine", "invalid"], ["member:"], [null], null, 1]) {
+      assert.equal(TaskOwnerFilterValue.safeParse(owner).success, false);
+      assert.equal(TaskQueryInput.safeParse({ owner }).success, false);
+    }
+    assert.equal(TaskOwnerFilterSelection.safeParse("mine").success, false);
   });
 
   it("treats only all as the default owner mode", () => {

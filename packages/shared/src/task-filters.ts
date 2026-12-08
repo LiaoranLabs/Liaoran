@@ -2,6 +2,8 @@ import type {
   BuiltInTaskFilterKey,
   Task,
   TaskOwnerFilter,
+  TaskOwnerFilterValue,
+  TaskOwnerFilterSelection,
   TaskPriority,
   TaskStatus,
 } from "./schemas/index";
@@ -66,7 +68,7 @@ export interface MobileTaskFilterState {
   projectIds: ProjectFilterSelection;
   sectionIds: SectionFilterSelection;
   priorities: TaskPriority[];
-  owner: TaskOwnerFilter;
+  owner: TaskOwnerFilterValue;
   energyLevels: TaskFilterEnergyLevel[];
   contexts: string[];
   labels: string[];
@@ -193,12 +195,32 @@ export function ownerFilterForSpace(
   return owner;
 }
 
+/** Normalize stored legacy values and discard options unavailable in this space. */
+export function ownerFiltersForSpace(
+  value: unknown,
+  organization: boolean,
+): TaskOwnerFilterSelection {
+  const values = Array.isArray(value) ? value : [value];
+  const owners: TaskOwnerFilterSelection = [];
+  for (const item of values) {
+    const parsed = TaskOwnerFilterSchema.safeParse(item);
+    if (!parsed.success) continue;
+    if (parsed.data === "all") return [];
+    if (!organization && (parsed.data === "unassigned" || taskOwnerMemberId(parsed.data) !== null)) continue;
+    if (!owners.includes(parsed.data)) owners.push(parsed.data);
+  }
+  return owners;
+}
+
 export function matchesTaskOwner(
   task: Task,
-  owner: TaskOwnerFilter,
+  owner: TaskOwnerFilterValue,
   agents?: readonly TaskFilterOwnerAgent[],
   currentUserId?: string,
 ): boolean {
+  if (Array.isArray(owner)) {
+    return owner.length === 0 || owner.some((item) => matchesTaskOwner(task, item, agents, currentUserId));
+  }
   if (owner === "all") return true;
   if (owner === "unassigned") return task.assigneeId == null;
   const memberId = taskOwnerMemberId(owner);
@@ -307,7 +329,9 @@ export function isDefaultMobileTaskFilters(
     (filters.sectionIds.length === 0 ||
       !shouldShowSectionFilter(filters.projectIds)) &&
     filters.priorities.length === 0 &&
-    filters.owner === DEFAULT_MOBILE_TASK_FILTERS.owner &&
+    (filters.owner === "all" ||
+      (Array.isArray(filters.owner) &&
+        (filters.owner.length === 0 || filters.owner.includes("all")))) &&
     filters.energyLevels.length === 0 &&
     filters.contexts.length === 0 &&
     filters.labels.length === 0 &&

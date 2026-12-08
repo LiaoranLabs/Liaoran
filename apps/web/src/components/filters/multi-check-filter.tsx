@@ -1,5 +1,6 @@
 import { ChevronDown } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -15,6 +16,7 @@ export interface MultiCheckOption<T extends string> {
   icon?: LucideIcon;
   iconClassName?: string;
   muted?: boolean;
+  disabled?: boolean;
 }
 
 export interface MultiCheckAction {
@@ -34,6 +36,8 @@ export function MultiCheckFilter<T extends string>(props: {
   active?: boolean;
   onToggle: (value: T) => void;
   onClear?: () => void;
+  onOpenChange?: (open: boolean) => void;
+  footer?: ReactNode;
 }) {
   const {
     title,
@@ -46,6 +50,8 @@ export function MultiCheckFilter<T extends string>(props: {
     active = selected.length > 0,
     onToggle,
     onClear,
+    onOpenChange,
+    footer,
   } = props;
   const headerActions =
     actions ??
@@ -54,7 +60,7 @@ export function MultiCheckFilter<T extends string>(props: {
       : []);
 
   return (
-    <Popover>
+    <Popover onOpenChange={onOpenChange}>
       <PopoverTrigger
         render={
           <Button
@@ -106,10 +112,11 @@ export function MultiCheckFilter<T extends string>(props: {
               <div
                 key={option.value}
                 role="button"
-                tabIndex={0}
-                onClick={() => onToggle(option.value)}
+                tabIndex={option.disabled ? -1 : 0}
+                aria-disabled={option.disabled || undefined}
+                onClick={() => { if (!option.disabled) onToggle(option.value); }}
                 onKeyDown={(event) => {
-                  if (event.key === "Enter" || event.key === " ") {
+                  if (!option.disabled && (event.key === "Enter" || event.key === " ")) {
                     event.preventDefault();
                     onToggle(option.value);
                   }
@@ -118,6 +125,8 @@ export function MultiCheckFilter<T extends string>(props: {
               >
                 <Checkbox
                   checked={checked}
+                  disabled={option.disabled}
+                  onClick={(event) => event.stopPropagation()}
                   onCheckedChange={() => onToggle(option.value)}
                   aria-label={option.label}
                 />
@@ -142,6 +151,7 @@ export function MultiCheckFilter<T extends string>(props: {
             );
           })}
         </div>
+        {footer}
       </PopoverContent>
     </Popover>
   );

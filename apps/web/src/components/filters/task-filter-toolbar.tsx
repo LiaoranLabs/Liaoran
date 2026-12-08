@@ -1,9 +1,9 @@
 import { LiaoranIcon } from "@/components/logo-mark";
 import {
   FILTER_NONE_ID,
-  ownerFilterForSpace,
-  TaskOwnerFilter as TaskOwnerFilterSchema,
-  type TaskOwnerFilter,
+  ownerFiltersForSpace,
+  type TaskOwnerFilterSelection,
+  type TaskOwnerFilterValue,
   type TaskStatus,
 } from "@liaoran/shared";
 import {
@@ -30,16 +30,8 @@ import {
   Zap,
   type LucideIcon,
 } from "lucide-react";
-import { Fragment, type ReactNode, useMemo } from "react";
+import { type ReactNode, useMemo } from "react";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectSeparator,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { useI18n } from "@/lib/i18n";
 import { useCurrentSpace } from "@/hooks/use-spaces";
 import { useTaskOwnerMembers } from "@/hooks/use-task-owners";
@@ -105,12 +97,10 @@ const OWNER_ICON: Record<OwnerFilterOption["icon"], LucideIcon> = {
 
 function TaskOwnerSelect({
   value,
-  active,
   onChange,
 }: {
-  value: TaskOwnerFilter;
-  active: boolean;
-  onChange: (value: TaskOwnerFilter) => void;
+  value: TaskOwnerFilterValue;
+  onChange: (value: TaskOwnerFilterSelection) => void;
 }) {
   const { t } = useI18n();
   const { isOrganization } = useCurrentSpace();
@@ -126,61 +116,30 @@ function TaskOwnerSelect({
     translate: t,
     loading: members.isPending,
   });
-  const SelectedIcon = OWNER_ICON[selected.icon];
-
+  const values = ownerFiltersForSpace(value, isOrganization);
   return (
-    <Select
-      value={selected.value}
-      onValueChange={(next) => {
-        const parsed = TaskOwnerFilterSchema.safeParse(next);
-        if (parsed.success)
-          onChange(ownerFilterForSpace(parsed.data, isOrganization));
-      }}
-      onOpenChange={(open) => {
-        if (open && isOrganization) void members.refetch();
-      }}
-    >
-      <SelectTrigger
-        aria-label={t("filters.owner.title")}
-        className={cn(
-          "h-8 max-w-48 rounded-md px-2.5 text-xs",
-          active &&
-            selected.value !== "all" &&
-            "border-primary/40 bg-primary/10 text-foreground",
-        )}
-      >
-        <SelectValue>
-          <span className="flex items-center gap-1.5 truncate">
-            <SelectedIcon className="size-3.5" />
-            {selected.value === "all"
-              ? t("filters.owner.title")
-              : selected.label}
-          </span>
-        </SelectValue>
-      </SelectTrigger>
-      <SelectContent align="start">
-        {options.map((option) => {
-          const Icon = OWNER_ICON[option.icon];
-          return (
-            <Fragment key={option.value}>
-              {option.value === "liaoran" ||
-              (isOrganization && option.value === "mine") ? (
-                <SelectSeparator />
-              ) : null}
-              <SelectItem value={option.value} disabled={option.disabled}>
-                <Icon className="size-3.5 text-muted-foreground" />
-                {option.label}
-              </SelectItem>
-            </Fragment>
-          );
-        })}
-        {isOrganization && members.isError ? (
-          <p role="alert" className="px-2 py-1 text-xs text-muted-foreground">
-            {t("spaces.loadFailed")}
-          </p>
-        ) : null}
-      </SelectContent>
-    </Select>
+    <MultiCheckFilter
+      title={t("filters.owner.title")}
+      icon={Users}
+      summary={summarizeSelection(t("filters.owner.title"), selected.map((option) => option.label))}
+      emptyLabel={t("filters.owner.all")}
+      options={options.filter((option) => option.value !== "all").map((option) => ({
+        value: option.value,
+        label: option.label,
+        icon: OWNER_ICON[option.icon],
+        muted: option.disabled,
+        disabled: option.disabled,
+      }))}
+      selected={values}
+      onToggle={(next) => onChange(toggleSelected(values, next))}
+      onClear={() => onChange([])}
+      onOpenChange={(open) => { if (open && isOrganization) void members.refetch(); }}
+      footer={isOrganization && members.isError ? (
+        <p role="alert" className="px-2 py-1 text-xs text-muted-foreground">
+          {t("spaces.loadFailed")}
+        </p>
+      ) : null}
+    />
   );
 }
 
@@ -191,7 +150,7 @@ export interface TaskFilterController {
   setStatuses: (s: TaskStatus[]) => void;
   setPriorities: (p: Priority[]) => void;
   setProjectIds: (p: string[]) => void;
-  setOwner: (owner: TaskOwnerFilter) => void;
+  setOwner: (owner: TaskOwnerFilterSelection) => void;
   setEnergyLevels: (e: TaskFilterState["energyLevels"]) => void;
   setLabels: (labels: string[]) => void;
   setContexts: (contexts: string[]) => void;
@@ -458,7 +417,6 @@ export function TaskFilterToolbar({
       {!hidden.has("owner") && (
         <TaskOwnerSelect
           value={user.owner}
-          active={user.owner !== "all"}
           onChange={setOwner}
         />
       )}

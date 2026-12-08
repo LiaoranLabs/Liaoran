@@ -1,5 +1,5 @@
 import {
-  TaskOwnerFilter as TaskOwnerFilterSchema,
+  ownerFiltersForSpace,
   type TaskFilterState,
 } from "@liaoran/shared";
 
@@ -27,8 +27,7 @@ export function setFilters(
 ): void {
   const prev = getFilters(key, defaults);
   const resolved = typeof next === "function" ? next(prev) : next;
-  const owner = TaskOwnerFilterSchema.safeParse(resolved.owner);
-  states.set(key, { ...resolved, owner: owner.success ? owner.data : "all" });
+  states.set(key, { ...resolved, owner: ownerFiltersForSpace(resolved.owner, true) });
   notify(key);
 }
 

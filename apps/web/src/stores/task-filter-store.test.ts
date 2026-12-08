@@ -15,8 +15,8 @@ describe("task filter state", () => {
       ...DEFAULT_TASK_FILTER_STATE,
       owner: "member:person-b",
     });
-    expect(getFilters(selected, DEFAULT_TASK_FILTER_STATE).owner).toBe(
-      "member:person-b",
+    expect(getFilters(selected, DEFAULT_TASK_FILTER_STATE).owner).toEqual(
+      ["member:person-b"],
     );
     expect(getFilters(personal, DEFAULT_TASK_FILTER_STATE).owner).toBe("all");
     expect(getFilters(anotherActor, DEFAULT_TASK_FILTER_STATE).owner).toBe(
@@ -24,6 +24,15 @@ describe("task filter state", () => {
     );
     resetFilters(selected);
     expect(getFilters(selected, DEFAULT_TASK_FILTER_STATE).owner).toBe("all");
+  });
+
+  it("preserves multi-owner selections and normalizes legacy values", () => {
+    const key = "multiple-owners";
+    setFilters(key, DEFAULT_TASK_FILTER_STATE, { ...DEFAULT_TASK_FILTER_STATE, owner: ["mine", "liaoran", "mine"] });
+    expect(getFilters(key, DEFAULT_TASK_FILTER_STATE).owner).toEqual(["mine", "liaoran"]);
+    setFilters(key, DEFAULT_TASK_FILTER_STATE, { ...DEFAULT_TASK_FILTER_STATE, owner: "all" });
+    expect(getFilters(key, DEFAULT_TASK_FILTER_STATE).owner).toEqual([]);
+    resetFilters(key);
   });
 
   it("keeps unassigned through updates and rejects malformed external values", () => {
@@ -37,14 +46,14 @@ describe("task filter state", () => {
       search: "shared",
     }));
     expect(getFilters(key, DEFAULT_TASK_FILTER_STATE)).toMatchObject({
-      owner: "unassigned",
+      owner: ["unassigned"],
       search: "shared",
     });
     setFilters(key, DEFAULT_TASK_FILTER_STATE, {
       ...DEFAULT_TASK_FILTER_STATE,
       owner: "member:" as TaskFilterState["owner"],
     });
-    expect(getFilters(key, DEFAULT_TASK_FILTER_STATE).owner).toBe("all");
+    expect(getFilters(key, DEFAULT_TASK_FILTER_STATE).owner).toEqual([]);
     resetFilters(key);
   });
 });

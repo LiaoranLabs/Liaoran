@@ -1,8 +1,9 @@
 import {
-  ownerFilterForSpace,
+  ownerFiltersForSpace,
   taskOwnerForMember,
   taskOwnerMemberId,
   type TaskOwnerFilter,
+  type TaskOwnerFilterValue,
 } from "@liaoran/shared";
 import type { TranslationKey } from "@/locales/schema";
 import type { TaskOwnerMember } from "@/hooks/use-task-owners";
@@ -32,14 +33,14 @@ export function taskOwnerFilterOptions({
   loading,
 }: {
   organization: boolean;
-  owner: TaskOwnerFilter;
+  owner: TaskOwnerFilterValue;
   members: readonly TaskOwnerMember[];
   currentUserId: string;
   currentUserName: string;
   translate: (key: TranslationKey) => string;
   loading: boolean;
-}): { options: OwnerFilterOption[]; selected: OwnerFilterOption } {
-  const value = ownerFilterForSpace(owner, organization);
+}): { options: OwnerFilterOption[]; selected: OwnerFilterOption[] } {
+  const values = ownerFiltersForSpace(owner, organization);
   const options: OwnerFilterOption[] = [
     { value: "all", label: translate("filters.owner.all"), icon: "all" },
   ];
@@ -65,6 +66,7 @@ export function taskOwnerFilterOptions({
           icon: "person" as const,
         })),
     );
+    for (const value of values) {
     const memberId = taskOwnerMemberId(value);
     if (memberId && !options.some((option) => option.value === value)) {
       const member = members.find((entry) => entry.id === memberId);
@@ -82,13 +84,16 @@ export function taskOwnerFilterOptions({
         disabled: memberId !== currentUserId,
       });
     }
+    }
   }
   options.push({
     value: "liaoran",
     label: translate("filters.owner.liaoran"),
     icon: "agent",
   });
-  const selected =
-    options.find((option) => option.value === value) ?? options[0];
+  const selected = values.flatMap((value) => {
+    const option = options.find((item) => item.value === value);
+    return option ? [option] : [];
+  });
   return { options, selected };
 }

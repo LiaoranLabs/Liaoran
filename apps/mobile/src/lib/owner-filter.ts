@@ -89,3 +89,14 @@ export function ownerFilterPresentation(
     return { label: t("task.owner.unassigned"), icon: "unassigned" };
   return { label: t("filters.owner.title"), icon: "all" };
 }
+
+/** Toggle one owner; an empty selection represents all owners. */
+export function toggleOwnerFilter(
+  owners: readonly TaskOwnerFilter[],
+  owner: TaskOwnerFilter,
+): TaskOwnerFilter[] {
+  if (owner === "all") return [];
+  return owners.includes(owner)
+    ? owners.filter((value) => value !== owner && value !== "all")
+    : [...owners.filter((value) => value !== "all"), owner];
+}

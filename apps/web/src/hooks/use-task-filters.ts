@@ -1,10 +1,10 @@
 import {
   applyTaskFilterState,
   DEFAULT_TASK_FILTER_STATE,
-  ownerFilterForSpace,
+  ownerFiltersForSpace,
   type Task,
   type TaskFilterState,
-  type TaskOwnerFilter,
+  type TaskOwnerFilterSelection,
   type TaskStatus,
   useLocalDbSelector,
 } from "@liaoran/shared";
@@ -43,7 +43,7 @@ export interface UseTaskFiltersResult {
   setStatuses: (s: TaskStatus[]) => void;
   setPriorities: (p: Priority[]) => void;
   setProjectIds: (p: string[]) => void;
-  setOwner: (owner: TaskOwnerFilter) => void;
+  setOwner: (owner: TaskOwnerFilterSelection) => void;
   setEnergyLevels: (e: TaskFilterState["energyLevels"]) => void;
   setLabels: (labels: string[]) => void;
   setContexts: (contexts: string[]) => void;
@@ -73,7 +73,7 @@ export function useTaskFilters(
     () => ({
       ...DEFAULT_TASK_FILTER_STATE,
       ...userDefaults,
-      owner: ownerFilterForSpace(
+      owner: ownerFiltersForSpace(
         userDefaults?.owner ?? DEFAULT_TASK_FILTER_STATE.owner,
         isOrganization,
       ),
@@ -104,10 +104,8 @@ export function useTaskFilters(
   );
   const storedState = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
   const state = useMemo(() => {
-    const owner = ownerFilterForSpace(storedState.owner, isOrganization);
-    return owner === storedState.owner
-      ? storedState
-      : { ...storedState, owner };
+    const owner = ownerFiltersForSpace(storedState.owner, isOrganization);
+    return { ...storedState, owner };
   }, [storedState, isOrganization]);
 
   const commit = useCallback(
@@ -115,7 +113,7 @@ export function useTaskFilters(
       setFilters(storageKey, defaults, (prev) => ({
         ...prev,
         ...patch,
-        owner: ownerFilterForSpace(patch.owner ?? prev.owner, isOrganization),
+        owner: ownerFiltersForSpace(patch.owner ?? prev.owner, isOrganization),
       })),
     [storageKey, defaults, isOrganization],
   );
@@ -172,11 +170,14 @@ export function useTaskFilters(
       !hasSameItems(state.priorities, defaults.priorities) ||
       !hasSameItems(state.projectIds, defaults.projectIds) ||
       !hasSameItems(state.sectionIds, defaults.sectionIds) ||
-      state.owner !== defaults.owner ||
+      !hasSameItems(
+        ownerFiltersForSpace(state.owner, isOrganization),
+        ownerFiltersForSpace(defaults.owner, isOrganization),
+      ) ||
       !hasSameItems(state.energyLevels, defaults.energyLevels) ||
       !hasSameItems(state.labels, defaults.labels) ||
       !hasSameItems(state.contexts, defaults.contexts),
-    [state, defaults],
+    [state, defaults, isOrganization],
   );
 
   return {

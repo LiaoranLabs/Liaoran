@@ -195,12 +195,18 @@ export const TaskOwnerFilter = z.union([
 ]);
 export type TaskOwnerFilter = z.infer<typeof TaskOwnerFilter>;
 
+/** An empty selection (or a selection containing "all") matches every owner. */
+export const TaskOwnerFilterSelection = z.array(TaskOwnerFilter);
+export type TaskOwnerFilterSelection = z.infer<typeof TaskOwnerFilterSelection>;
+export const TaskOwnerFilterValue = z.union([TaskOwnerFilter, TaskOwnerFilterSelection]);
+export type TaskOwnerFilterValue = z.infer<typeof TaskOwnerFilterValue>;
+
 export const TaskQueryInput = z.object({
   search: z.string().optional(),
   statuses: z.array(TaskStatus).optional(),
   priorities: z.array(TaskPriority).optional(),
   projectIds: z.array(z.string()).optional(),
-  owner: TaskOwnerFilter.optional(),
+  owner: TaskOwnerFilterValue.optional(),
   energyLevels: z.array(TaskEnergyLevel).optional(),
   labels: z.array(z.string()).optional(),
   contexts: z.array(z.string()).optional(),

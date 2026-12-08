@@ -15,7 +15,7 @@ vm.runInNewContext(ts.transpileModule(readFileSync(resolve(__dirname, "owner-fil
     taskOwnerMemberId: (owner) => owner.startsWith("member:") ? owner.slice(7) : null,
   };
 } });
-const { ownerFilterOptions, ownerFilterPresentation } = mod.exports;
+const { ownerFilterOptions, ownerFilterPresentation, toggleOwnerFilter } = mod.exports;
 const translate = (key) => key;
 const people = [{ id: "self", name: "Sam" }, { id: "member:exact", name: "Avery" }];
 
@@ -70,4 +70,13 @@ test("cached member filters remain selectable while a roster refresh is pending 
   assert.equal(member.label, "Avery");
   assert.equal(ownerFilterPresentation(member.owner, cached, translate).label, "Avery");
   client.clear();
+});
+
+test("owner toggling supports multiple selections and all clears them", () => {
+  let owners = toggleOwnerFilter([], "mine");
+  owners = toggleOwnerFilter(owners, "member:alice");
+  assert.deepEqual(Array.from(owners), ["mine", "member:alice"]);
+  owners = toggleOwnerFilter(owners, "mine");
+  assert.deepEqual(Array.from(owners), ["member:alice"]);
+  assert.deepEqual(Array.from(toggleOwnerFilter(owners, "all")), []);
 });

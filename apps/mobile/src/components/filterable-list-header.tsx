@@ -1,3 +1,4 @@
+import { ownerFiltersForSpace } from "@liaoran/shared";
 import { LiaoranIcon } from "./logo-mark";
 import {
   hasTaskSort,
@@ -75,6 +76,7 @@ import { filterLabelledOptions } from "../lib/filter-options";
 import {
   ownerFilterOptions,
   ownerFilterPresentation,
+  toggleOwnerFilter,
   type OwnerFilterIcon,
   type OwnerFilterGroup,
 } from "../lib/owner-filter";
@@ -458,11 +460,14 @@ export const FilterableListHeader = memo(function FilterableListHeader({
   const { space, userId } = useSpaceSnapshot();
   const organization = space?.kind === "organization";
   const people = useOrganizationPeople();
-  const ownerPresentation = ownerFilterPresentation(
-    filters.owner,
-    people.data ?? [],
-    t,
+  const selectedOwners = ownerFiltersForSpace(filters.owner, organization);
+  const ownerPresentations = selectedOwners.map((owner) =>
+    ownerFilterPresentation(owner, people.data ?? [], t),
   );
+  const ownerPresentation = {
+    icon: ownerPresentations.length === 1 ? ownerPresentations[0]!.icon : "all" as const,
+    label: summarizeNames(ownerPresentations.map((item) => item.label), t("filters.owner.title")).label,
+  };
   const [sheet, setSheet] = useState<SheetKind | null>(null);
   const [sheetQuery, setSheetQuery] = useState("");
   const [labelSheet, setLabelSheet] = useState<"context" | "label" | null>(
@@ -494,9 +499,8 @@ export const FilterableListHeader = memo(function FilterableListHeader({
     onFiltersChange((prev) => ({ ...prev, ...patch }));
   }
 
-  function selectOwner(owner: TaskFilters["owner"]) {
-    patchFilters({ owner });
-    setSheet(null);
+  function selectOwner(owner: Parameters<typeof toggleOwnerFilter>[1]) {
+    onFiltersChange((prev) => ({ ...prev, owner: toggleOwnerFilter(ownerFiltersForSpace(prev.owner, organization), owner) }));
   }
 
   function openSheet(next: SheetKind) {
@@ -616,9 +620,9 @@ export const FilterableListHeader = memo(function FilterableListHeader({
   const ownerRows: SelectActionRow[] = ownerOptions.map((option) => ({
     key: option.owner,
     label: option.label,
-    selected: filters.owner === option.owner,
+    selected: option.owner === "all" ? selectedOwners.length === 0 : selectedOwners.includes(option.owner),
     icon: OWNER_TRIGGER_ICONS[option.icon],
-    selectionRole: "radio",
+    selectionRole: "checkbox",
     ownerGroup: option.group,
     onPress: () => selectOwner(option.owner),
   }));
@@ -765,7 +769,7 @@ export const FilterableListHeader = memo(function FilterableListHeader({
       key: "owner",
       icon: OWNER_TRIGGER_ICONS[ownerPresentation.icon],
       label: ownerPresentation.label,
-      selected: filters.owner !== DEFAULT_TASK_FILTERS.owner,
+      selected: selectedOwners.length > 0,
       onPress: () => openSheet("owner"),
     },
     {

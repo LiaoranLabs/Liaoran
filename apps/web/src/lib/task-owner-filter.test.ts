@@ -60,17 +60,17 @@ describe("space owner filters", () => {
       "member:person-b",
       "liaoran",
     ]);
-    expect(result.selected.label).toBe("Bob");
-    expect(options({ owner: "unassigned" }).selected.icon).toBe("unassigned");
-    expect(options({ owner: "liaoran" }).selected.icon).toBe("agent");
-    expect(options({ owner: "member:person-a" }).selected.label).toBe(
+    expect(result.selected[0].label).toBe("Bob");
+    expect(options({ owner: "unassigned" }).selected[0].icon).toBe("unassigned");
+    expect(options({ owner: "liaoran" }).selected[0].icon).toBe("agent");
+    expect(options({ owner: "member:person-a" }).selected[0].label).toBe(
       "Alice (you)",
     );
   });
 
   it("retains a departed selection with a fallback and an available reset", () => {
     const result = options({ owner: "member:departed" });
-    expect(result.selected).toMatchObject({
+    expect(result.selected[0]).toMatchObject({
       value: "member:departed",
       label: "task.owner.membersUnavailable",
       disabled: true,
@@ -79,8 +79,14 @@ describe("space owner filters", () => {
       result.options.find((entry) => entry.value === "all")?.disabled,
     ).not.toBe(true);
     expect(
-      options({ owner: "member:departed", loading: true }).selected.label,
+      options({ owner: "member:departed", loading: true }).selected[0].label,
     ).toBe("common.loading");
+  });
+
+  it("retains multiple selections including unavailable members", () => {
+    const result = options({ owner: ["mine", "member:departed", "liaoran"] });
+    expect(result.selected.map((item) => item.value)).toEqual(["mine", "member:departed", "liaoran"]);
+    expect(options({ owner: "all" }).selected).toEqual([]);
   });
 
   it("keeps cached roster choices available while membership refreshes", () => {
