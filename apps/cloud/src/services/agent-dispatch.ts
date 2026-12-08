@@ -95,6 +95,16 @@ export function createTaskDispatcher(
   };
 }
 
+export async function readTaskAiMode(env: Env, db: TenantDb, taskId: string) {
+  const [task] = await db
+    .select({ energyLevel: tasks.energyLevel })
+    .from(tasks)
+    .where(eq(tasks.id, taskId))
+    .limit(1);
+  const level = normalizeAiMode(task?.energyLevel);
+  return readAiProviderDefault(env, level) ? level : DEFAULT_AI_MODE;
+}
+
 export async function startAgentExecutionRun(
   env: Env,
   db: TenantDb,
@@ -117,13 +127,9 @@ export async function startAgentExecutionRun(
     quietScheduledAutomation?: boolean;
   },
 ): Promise<AgentRunDispatchResult> {
-  const [agent, [task]] = await Promise.all([
+  const [agent, aiMode] = await Promise.all([
     agentService.getAgent(db, params.agentId),
-    db
-      .select({ energyLevel: tasks.energyLevel })
-      .from(tasks)
-      .where(eq(tasks.id, params.taskId))
-      .limit(1),
+    readTaskAiMode(env, db, params.taskId),
   ]);
   if (!agent || !agentService.agentIsRunnable(agent.botConfig)) {
     return {
@@ -132,8 +138,6 @@ export async function startAgentExecutionRun(
       message: "Agent not found or not runnable",
     };
   }
-  const level = normalizeAiMode(task?.energyLevel);
-  const aiMode = readAiProviderDefault(env, level) ? level : DEFAULT_AI_MODE;
   const binding = requireDispatchBinding(env, aiMode);
   if (!binding.ok) {
     return {

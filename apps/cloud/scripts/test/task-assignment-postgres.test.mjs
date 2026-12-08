@@ -419,7 +419,7 @@ test("organization task assignment validates real members and preserves human sc
         },
       };
       const dispatches = [];
-      const { startAgentExecutionRun } = isolated("apps/cloud/src/services/agent-dispatch.ts", {
+      const { startAgentExecutionRun, readTaskAiMode } = isolated("apps/cloud/src/services/agent-dispatch.ts", {
         agents: { getAgentByName: async () => ({ startTask: async (input) => dispatches.push(input) }) },
         "drizzle-orm": { eq },
         "../db/schema/tenant": tenantSchema,
@@ -430,6 +430,7 @@ test("organization task assignment validates real members and preserves human sc
         "./task-workflow": workflow,
       });
       const agentDependencies = {
+        "../services/agent-dispatch": { readTaskAiMode },
         "@cloudflare/think": { Think: class {} },
         "../lib/ai-providers": providers,
         "../lib/billing/ai-usage": billing,
@@ -477,6 +478,17 @@ test("organization task assignment validates real members and preserves human sc
           const receipt = receipts.at(-1);
           assert.deepEqual([receipt.mode, receipt.model, receipt.totalUsd], [mode, model, levels.indexOf(mode) + 1]);
         }
+        if (level === "low") {
+          const first = await parent.beforeStep();
+          await db.update(tenantSchema.tasks).set({ energyLevel: "high" }).where(eq(tenantSchema.tasks.id, task.id));
+          const second = await parent.beforeStep();
+          assert.equal(first.model.modelId, "low-model");
+          assert.equal(second.model.modelId, "high-model");
+          await parent.onStepFinish({ usage: { inputTokens: 1_000_000, outputTokens: 0 } });
+          assert.equal(receipts.at(-1).mode, "high");
+          await db.update(tenantSchema.tasks).set({ energyLevel: null }).where(eq(tenantSchema.tasks.id, task.id));
+          assert.equal((await parent.beforeStep()).model.modelId, "low-model");
+        }
       }
 
       const legacy = makeEnv({ normal: bindings.low, energy: bindings.high });
@@ -498,4 +510,26 @@ test("organization task assignment validates real members and preserves human sc
   } finally {
     await fixture.drop();
   }
+});
+
+// Exercise the request boundary without requiring a PostgreSQL fixture.
+test("task energy changes apply only to subsequent model steps", async () => {
+  let energy = "low";
+  const checked = [];
+  const { LiaoranTaskAgent } = isolated("apps/cloud/src/agent/liaoran-task-agent.ts", {
+    "@cloudflare/think": { Think: class {} },
+    "../services/agent-dispatch": { readTaskAiMode: async () => energy ?? "low" },
+    "../lib/ai-providers": { serverConfiguredModel: (_, mode) => ({ modelId: mode }) },
+    "../lib/billing/ai-usage": { assertCanStartAi: async (...args) => checked.push(args.at(-1)) },
+  });
+  const runtime = Object.assign(Object.create(LiaoranTaskAgent.prototype), {
+    turnDb: {}, turnMeta: { taskId: "task", aiMode: "low" },
+  });
+  const first = await runtime.beforeStep();
+  energy = "high";
+  assert.equal((await runtime.beforeStep()).model.modelId, "high");
+  assert.equal(first.model.modelId, "low");
+  energy = null;
+  assert.equal((await runtime.beforeStep()).model.modelId, "low");
+  assert.deepEqual(checked, ["high", "low"]);
 });

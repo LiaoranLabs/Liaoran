@@ -115,6 +115,7 @@ import {
 import {
   commentTriggeredBrief,
   createTaskDispatcher,
+  readTaskAiMode,
 } from "../services/agent-dispatch";
 import {
   ensureTaskQuestionComment,
@@ -512,9 +513,10 @@ export class LiaoranTaskAgent extends Think<Env> {
             if (!meta)
               throw new Error("Compaction requires task billing context");
             const db = this.turnDb ?? (await this.getRunDb(meta));
-            await assertCanStartAi(this.env, meta.userId, db, new Date(), meta.aiMode);
+            const mode = meta.taskId ? await readTaskAiMode(this.env, db, meta.taskId) : meta.aiMode;
+            await assertCanStartAi(this.env, meta.userId, db, new Date(), mode);
             const result = await generateText({
-              model: serverConfiguredModel(this.env, meta.aiMode),
+              model: serverConfiguredModel(this.env, mode),
               prompt,
               onStepFinish: (step) =>
                 persistStepUsage(
@@ -523,7 +525,7 @@ export class LiaoranTaskAgent extends Think<Env> {
                   step,
                   "LiaoranTaskAgent",
                   this.env,
-                  meta.aiMode,
+                  mode,
                 ),
             });
             return result.text;
@@ -616,6 +618,7 @@ export class LiaoranTaskAgent extends Think<Env> {
 
     const db = await this.getRunDb(meta);
     this.turnDb = db;
+    if (meta.taskId) meta.aiMode = await readTaskAiMode(this.env, db, meta.taskId);
     await db.sqlTransaction((sql) =>
       assertAgentTaskNotHandedOff(sql, meta.agentTaskId),
     );
@@ -1080,6 +1083,19 @@ export class LiaoranTaskAgent extends Think<Env> {
       ...(completion.stopWhen ? { stopWhen: completion.stopWhen } : {}),
       ...(activeTools ? { activeTools } : {}),
     };
+  }
+
+  override async beforeStep() {
+    const meta = this.turnMeta;
+    if (!meta?.taskId) return;
+    const db = this.turnDb ?? (await this.getRunDb(meta));
+    const mode = await readTaskAiMode(this.env, db, meta.taskId);
+    if (mode !== meta.aiMode) {
+      await assertCanStartAi(this.env, meta.userId, db, new Date(), mode);
+      this.turnMeta = { ...meta, aiMode: mode };
+    }
+    // Always override: the turn default may differ from the preceding step.
+    return { model: serverConfiguredModel(this.env, mode) };
   }
 
   override async beforeToolCall(
