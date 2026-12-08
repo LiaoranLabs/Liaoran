@@ -13,7 +13,7 @@ COPY --from=docker.io/cloudflare/sandbox:1.0.3 /usr/local/bin/sandbox-shim /usr/
 COPY --from=computerd /usr/local/bin/computerd /usr/local/bin/computerd
 COPY --from=docker.io/cloudflare/cloudflared:2026.12.0 /usr/local/bin/cloudflared /usr/local/bin/cloudflared
 
-RUN printf 'set -g mouse on\nset -g history-limit 50000\n' > /etc/tmux.conf \
+RUN printf 'set -g mouse off\nset -g history-limit 50000\n' > /etc/tmux.conf \
     && git config --system core.quotepath false
 
 WORKDIR /workspace
