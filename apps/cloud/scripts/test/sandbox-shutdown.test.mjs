@@ -7,6 +7,11 @@ const load = createTestSourceLoader(fileURLToPath(new URL("../../..", import.met
 const never = () => new Promise(() => {});
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 
+function running() {
+  const signal = new AbortController().signal;
+  return { life: signal, signal };
+}
+
 function fixture(t, { backup, sync, settle, destroy, openTerminal, cold, restore } = {}) {
   class BackupGoneError extends Error {}
   let now = Date.now();
@@ -26,7 +31,7 @@ function fixture(t, { backup, sync, settle, destroy, openTerminal, cold, restore
 
   let running = true;
   let ready = !cold;
-  let backupJson = JSON.stringify({ id: "saved" });
+  let backupJson = JSON.stringify({ id: "saved", size: 1000 });
   let alarm = null;
   const events = [];
   const stored = new Map();
@@ -77,6 +82,7 @@ function fixture(t, { backup, sync, settle, destroy, openTerminal, cold, restore
         restore?.(BackupGoneError);
         restored.push(backup.id);
       },
+      deleteBackup: async (_bucket, id) => deleted.push(id),
       saveBackup: async () => ({ id: "new" }),
     },
   });
@@ -309,11 +315,30 @@ test("a workspace reset discards the container and its snapshot without saving t
   assert.equal(f.backup(), "saved");
 });
 
-test("a start forgets a backup whose archive is gone and keeps one that failed to restore", async (t) => {
-  const signal = new AbortController().signal;
+test("a restore reports how much of the archive has been requested", async (t) => {
+  const updates = [];
+  const attempt = { ...running(), progress: (update) => update && updates.push(update) };
+  const f = fixture(t, { restore: () => {
+    for (const bytes of [500, 250, 1000]) f.sandbox.reportRestoreProgress(bytes);
+  } });
+  await f.sandbox.restore(f.sandbox.config, attempt);
+  await f.sandbox.reportRestoreProgress(1000);
+  assert.deepEqual(updates, [
+    { stage: "dependencies", fraction: 0.45 },
+    { stage: "dependencies", fraction: 0.9 },
+  ]);
+});
+
+test("a start forgets a backup whose archive is gone and one that failed to restore twice", async (t) => {
+  const signal = running();
   const flaky = fixture(t, { restore: () => { throw new Error("network flake"); } });
+  const stopped = { ...signal, life: AbortSignal.abort() };
+  await assert.rejects(flaky.sandbox.restore(flaky.sandbox.config, stopped), /network flake/);
   await assert.rejects(flaky.sandbox.restore(flaky.sandbox.config, signal), /network flake/);
   assert.equal(flaky.backup(), "saved");
+  await flaky.sandbox.restore(flaky.sandbox.config, signal);
+  assert.equal(flaky.backup(), null);
+  assert.deepEqual(flaky.deleted, ["saved"]);
   const gone = fixture(t, { restore: (Gone) => { throw new Gone(); } });
   await gone.sandbox.restore(gone.sandbox.config, signal);
   assert.equal(gone.backup(), null);
@@ -322,7 +347,7 @@ test("a start forgets a backup whose archive is gone and keeps one that failed t
 test("a restart waits for a stop in progress, removes the backup it saved and blocks starts meanwhile", async (t) => {
   const saving = Promise.withResolvers();
   const f = fixture(t, { backup: async () => { await saving.promise; return { id: "new" }; } });
-  const signal = new AbortController().signal;
+  const signal = running();
   await f.sandbox.restore(f.sandbox.config, signal);
   assert.deepEqual(f.restored, ["saved"]);
 

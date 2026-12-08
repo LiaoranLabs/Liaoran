@@ -1,13 +1,10 @@
 export const SANDBOX_STATE_DIR = "/var/lib/liaoran";
 export const SANDBOX_LOCAL_DIR = `${SANDBOX_STATE_DIR}/local`;
 export const SANDBOX_STORE_PATH = "/var/lib/computerd.db";
-export const SANDBOX_LOCAL_PATHS = [
-  "**/node_modules",
-  "**/.venv",
-  "**/venv",
+const DEPENDENCY_PATHS = ["**/node_modules", "**/.venv", "**/venv", "**/.git"];
+const CACHE_PATHS = [
   "**/__pycache__",
   "**/.cache",
-  "**/.git",
   "**/.pnpm-store",
   "**/.yarn/cache",
   "**/.pytest_cache",
@@ -21,6 +18,9 @@ export const SANDBOX_LOCAL_PATHS = [
   "**/.turbo",
   "**/.parcel-cache",
 ];
+
+export const SANDBOX_LOCAL_PATHS = [...DEPENDENCY_PATHS, ...CACHE_PATHS];
+export const SANDBOX_BACKUP_EXCLUDES = CACHE_PATHS.map((pattern) => `${pattern}/`);
 
 const LOCAL_NAMES = SANDBOX_LOCAL_PATHS.map((pattern) =>
   pattern.slice("**/".length).split("/"),

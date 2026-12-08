@@ -57,7 +57,7 @@ export class UserData extends ProductionUserData {
 }
 
 export { Sandbox } from "./agent/sandbox/do";
-export { DirectoryBackupGateway } from "@cloudflare/sandbox";
+export { SandboxBackupGateway } from "./agent/sandbox/backup-gateway";
 
 export class LiaoranTaskAgent extends DurableObject<Env> {
   async fetch(): Promise<Response> {

@@ -51,6 +51,19 @@ export const SANDBOX_START_STAGE_LABEL_KEYS = {
   dependencies: "sandbox.start.dependencies",
 } as const satisfies Record<SandboxStartProgress["stage"], string>;
 
+const SANDBOX_START_STAGE_SPANS = {
+  container: [0, 10],
+  upload: [10, 45],
+  download: [45, 60],
+  dependencies: [60, 100],
+} as const satisfies Record<SandboxStartProgress["stage"], readonly [number, number]>;
+
+export function sandboxStartPercent(progress?: SandboxStartProgress): number {
+  const [from, to] = SANDBOX_START_STAGE_SPANS[progress?.stage ?? "container"];
+  const fraction = Math.min(1, Math.max(0, progress?.fraction ?? 0));
+  return Math.round(from + (to - from) * fraction);
+}
+
 export interface SandboxStatus {
   status: "none" | "starting" | "running" | "stopping" | "stopped";
   hasSnapshot: boolean;

@@ -34,6 +34,7 @@ import type {
 import {
   type Backup,
   BackupGoneError,
+  deleteBackup,
   restoreBackup,
   saveBackup,
 } from "./backups";
@@ -82,6 +83,10 @@ const FLUSH_STORE = [
 ].join("\n");
 const READY_MARKER = `${SANDBOX_STATE_DIR}/.ready`;
 const WORKSPACE_START_STALL_MS = 90_000;
+const RESTORE_MAX_MS = 10 * 60_000;
+const RESTORE_DOWNLOAD_SHARE = 0.9;
+const RESTORE_MIN_BYTES_PER_MS = 1024;
+const RESTORE_FAILURE_KEY = "sandbox:restore-failure";
 const WORKSPACE_SAVE_TIMEOUT_MS = 45_000;
 const START_PROGRESS_INTERVAL_MS = 1000;
 const SHUTDOWN_STEP_TIMEOUT_MS = 5_000;
@@ -146,7 +151,7 @@ interface SandboxConfiguration {
 interface StartAttempt {
   life: AbortSignal;
   signal: AbortSignal;
-  progress?: (sync?: SandboxSyncProgress) => void;
+  progress?: (update?: SandboxStartProgress) => void;
   stage?: string;
 }
 
@@ -163,7 +168,10 @@ export class Sandbox extends withWorkspaceContainer(
   private config: SandboxConfiguration | null = null;
   private readonly backups = new DirectoryBackup(
     this.container,
-    this.ctx.exports.DirectoryBackupGateway,
+    (init) => {
+      const props = { ...init.props, sandbox: this.ctx.id.toString() };
+      return this.ctx.exports.SandboxBackupGateway({ props });
+    },
     { binding: "BACKUP_BUCKET", prefix: "backups/" },
   );
   private readonly starting = new Map<string, Promise<unknown>>();
@@ -172,6 +180,7 @@ export class Sandbox extends withWorkspaceContainer(
   private life = new AbortController();
   private workspaceLife = new AbortController();
   private preparing = false;
+  private restoreProgress: ((bytes: number) => void) | null = null;
   private monitoring: Promise<void> | null = null;
   private readonly usage = new SandboxUsageMeter(
     this.ctx.storage,
@@ -273,7 +282,12 @@ export class Sandbox extends withWorkspaceContainer(
       const startedAt = Date.now();
       try {
         await step(start, "workspace sync", () =>
-          owner.syncSandbox(config.sandboxKey, undefined, start.progress),
+          owner.syncSandbox(config.sandboxKey, undefined, (sync: SandboxSyncProgress) =>
+            start.progress?.({
+              stage: sync.direction === "push" ? "upload" : "download",
+              fraction: sync.fraction,
+            }),
+          ),
         );
       } finally {
         if (this.container.running && !start.life.aborted)
@@ -509,15 +523,14 @@ export class Sandbox extends withWorkspaceContainer(
       const stall = new AbortController();
       let watchdog: ReturnType<typeof setTimeout> | undefined;
       let reported: { stage: string; at: number } | undefined;
-      const progress = (sync?: SandboxSyncProgress) => {
+      const progress = (update?: SandboxStartProgress) => {
         clearTimeout(watchdog);
         watchdog = setTimeout(() => stall.abort(), WORKSPACE_START_STALL_MS);
-        if (!sync || !this.preparing || life.aborted) return;
-        const stage = sync.direction === "push" ? "upload" as const : "download" as const;
+        if (!update || !this.preparing || life.aborted) return;
         const now = Date.now();
-        if (reported?.stage === stage && now - reported.at < START_PROGRESS_INTERVAL_MS) return;
-        reported = { stage, at: now };
-        this.broadcastStatus(config.userId, "starting", { stage, fraction: sync.fraction });
+        if (reported?.stage === update.stage && now - reported.at < START_PROGRESS_INTERVAL_MS) return;
+        reported = { stage: update.stage, at: now };
+        this.broadcastStatus(config.userId, "starting", update);
       };
       const signal = AbortSignal.any([life, stall.signal]);
       const attempt: StartAttempt = { life, signal, progress };
@@ -538,7 +551,7 @@ export class Sandbox extends withWorkspaceContainer(
         if (ready) return;
         this.preparing = true;
         this.broadcastStatus(config.userId, "starting", { stage: "dependencies" });
-        await step(attempt, "dependency restore", () => this.restore(config, signal));
+        await step(attempt, "dependency restore", () => this.restore(config, attempt));
         await step(attempt, "workspace ready marker", () =>
           this.markWorkspaceReady(signal),
         );
@@ -621,22 +634,57 @@ export class Sandbox extends withWorkspaceContainer(
     );
   }
 
-  private async restore({ userId, sandboxKey }: SandboxConfiguration, signal: AbortSignal) {
+  async reportRestoreProgress(bytes: number): Promise<void> {
+    this.restoreProgress?.(bytes);
+  }
+
+  private async restore(
+    { userId, sandboxKey }: SandboxConfiguration,
+    { life, signal, progress }: Pick<StartAttempt, "life" | "signal" | "progress">,
+  ) {
     const db = await getTenantDb(userId, this.env);
     const row = await getSandboxRow(db, sandboxKey);
     const backupJson = row?.backupJson;
     if (!backupJson) return;
+    const backup: Backup = JSON.parse(backupJson);
+    const deadline = Date.now() + Math.min(RESTORE_MAX_MS, backup.size / RESTORE_MIN_BYTES_PER_MS);
+    let downloaded = 0;
+    let percent = -1;
+    const alive = setInterval(() => {
+      const downloading = downloaded > 0 && downloaded < backup.size;
+      if (!downloading && Date.now() < deadline) progress?.();
+    }, WORKSPACE_START_STALL_MS / 3);
+    this.restoreProgress = (bytes) => {
+      if (!(backup.size > 0) || bytes <= downloaded) return;
+      downloaded = bytes;
+      const fraction = Math.min(1, bytes / backup.size) * RESTORE_DOWNLOAD_SHARE;
+      const next = Math.round(fraction * 100);
+      progress?.(next === percent ? undefined : { stage: "dependencies", fraction });
+      percent = next;
+    };
     try {
-      await restoreBackup(
-        this.container, this.backups, this.env.BACKUP_BUCKET, JSON.parse(backupJson), signal,
-      );
+      await restoreBackup(this.container, this.backups, this.env.BACKUP_BUCKET, backup, signal);
     } catch (e) {
-      if (!(e instanceof BackupGoneError))
-        throw new Error(
+      if (!(e instanceof BackupGoneError)) {
+        const retry = new Error(
           `workbench restore failed, will retry on next access: ${errorMessage(e)}`,
         );
+        if (life.aborted) throw retry;
+        if ((await this.ctx.storage.get<string>(RESTORE_FAILURE_KEY)) !== backup.id) {
+          await this.ctx.storage.put(RESTORE_FAILURE_KEY, backup.id);
+          throw retry;
+        }
+        log.warn("sandbox", "dropped a backup that failed to restore twice", {
+          sandboxKey, bytes: backup.size, error: errorMessage(e),
+        });
+        await deleteBackup(this.env.BACKUP_BUCKET, backup.id);
+      }
       await setSandboxBackup(db, row, null).catch(() => {});
+    } finally {
+      clearInterval(alive);
+      this.restoreProgress = null;
     }
+    await this.ctx.storage.delete(RESTORE_FAILURE_KEY);
   }
 
   private async markWorkspaceReady(signal: AbortSignal) {

@@ -45,7 +45,7 @@ export { LiaoranTaskAgent } from "./agent/liaoran-task-agent";
 export { UserWorkspace } from "./agent/user-workspace";
 export { UserData } from "./user-data";
 
-export { DirectoryBackupGateway } from "@cloudflare/sandbox";
+export { SandboxBackupGateway } from "./agent/sandbox/backup-gateway";
 
 export { LiaoranSubAgent } from "./agent/liaoran-sub-agent";
 

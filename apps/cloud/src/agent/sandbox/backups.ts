@@ -6,7 +6,7 @@ import type {
 } from "@cloudflare/sandbox";
 
 import { capture } from "./processes.ts";
-import { SANDBOX_LOCAL_DIR } from "./staging.ts";
+import { SANDBOX_BACKUP_EXCLUDES, SANDBOX_LOCAL_DIR } from "./staging.ts";
 
 export type Backup = DirectoryBackupRecord & { expiresAt: number };
 const metaKey = (id: string) => `backups/${id}.meta.json`;
@@ -53,7 +53,7 @@ export async function saveBackup(
   expiresAt: number,
   signal?: AbortSignal,
 ): Promise<Backup> {
-  const backup = await backups.backup({ dir, signal });
+  const backup = await backups.backup({ dir, exclude: SANDBOX_BACKUP_EXCLUDES, signal });
   try {
     signal?.throwIfAborted();
     await bucket.put(metaKey(backup.id), JSON.stringify({ expiresAt }));
