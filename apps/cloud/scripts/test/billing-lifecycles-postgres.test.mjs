@@ -46,6 +46,7 @@ function fakeStripe() {
   const schedules = [];
   const invoices = [];
   const requests = [];
+  const inactiveProducts = new Set();
   const portal = { flowError: null };
   const fetcher = async (input, init = {}) => {
     const url = new URL(input);
@@ -71,7 +72,17 @@ function fakeStripe() {
       return Response.json({ has_more: false, data: invoices.filter((entry) => entry.customer === url.searchParams.get("customer")) });
     }
     if (url.pathname === "/v1/prices") {
-      return Response.json({ data: url.searchParams.getAll("lookup_keys[]").map((lookup_key) => ({ id: `price_${lookup_key}`, lookup_key })) });
+      const expandProduct = url.searchParams.getAll("expand[]").includes("data.product");
+      return Response.json({
+        data: url.searchParams.getAll("lookup_keys[]").map((lookup_key) => ({
+          id: `price_${lookup_key}`,
+          lookup_key,
+          active: true,
+          product: expandProduct
+            ? { id: `prod_${lookup_key}`, active: !inactiveProducts.has(lookup_key) }
+            : `prod_${lookup_key}`,
+        })),
+      });
     }
     if (url.pathname === "/v1/checkout/sessions" && method === "GET") {
       return Response.json({ has_more: false, data: sessions.filter((entry) =>
@@ -106,7 +117,7 @@ function fakeStripe() {
     }
     throw new Error(`Unexpected Stripe request: ${method} ${url.pathname}`);
   };
-  return { customers, subscriptions, sessions, schedules, invoices, requests, portal, fetcher };
+  return { customers, subscriptions, sessions, schedules, invoices, requests, inactiveProducts, portal, fetcher };
 }
 
 function stripeSubscription({ id, customer, status = "active", lookupKey = "pro_monthly", start, end, ...rest }) {
@@ -1015,6 +1026,13 @@ test("billing lifecycles use disposable PostgreSQL", async (t) => {
     assert.deepEqual(stripe.sessions.map((session) => session.status), ["expired", "open", "open"]);
     assert.equal(stripe.sessions[2].body.get("line_items[0][price]"), "price_max_yearly");
     assert.equal(stripe.sessions[2].body.get("subscription_data[metadata][priceLookupKey]"), "max_yearly");
+
+    stripe.inactiveProducts.add("pro_monthly");
+    const beforeUnavailable = stripe.requests.length;
+    await assert.rejects(checkout("pro", "monthly"), { status: 503 });
+    assert.deepEqual(stripe.requests.slice(beforeUnavailable).map(({ path }) => path), ["/v1/prices"]);
+    assert.equal(stripe.sessions[2].status, "open");
+    stripe.inactiveProducts.clear();
 
     stripe.subscriptions.push(stripeSubscription({
       id: "sub_paid", customer: customerId, lookupKey: "max_yearly", start: now, end: new Date(now.getTime() + 365 * day),

@@ -156,6 +156,8 @@ export function classifyFilePreview(
 }
 
 export const FILE_PREVIEW_MAX_BYTES = 5 * 1024 * 1024;
+export const HTML_PREVIEW_SANDBOX =
+  "allow-scripts allow-popups allow-popups-to-escape-sandbox";
 
 export function previewNeedsTextContent(
   path: string,
@@ -178,14 +180,23 @@ export function looksLikeTextContent(content: string): boolean {
   return control / sample.length < 0.01;
 }
 
-const ANCHOR_FIX_SCRIPT = `
+const PREVIEW_LINK_SCRIPT = `
 <script>
 (function () {
   document.addEventListener('click', function (e) {
-    var a = e.target && e.target.closest && e.target.closest('a[href^="#"]');
-    if (!a) return;
-    var href = a.getAttribute('href');
-    if (!href || href === '#') return;
+    var link = e.target && e.target.closest && e.target.closest('a[href], area[href]');
+    if (!link) return;
+    var href = link.getAttribute('href').trim();
+    var protocolRelative = href.startsWith('//');
+    if (protocolRelative || /^https?:/i.test(href)) {
+      if (protocolRelative && !/^https?:/i.test(document.baseURI)) {
+        link.setAttribute('href', 'https:' + href);
+      }
+      link.setAttribute('target', '_blank');
+      link.setAttribute('rel', 'noopener noreferrer');
+      return;
+    }
+    if (!href.startsWith('#') || href === '#') return;
     e.preventDefault();
     var id = decodeURIComponent(href.slice(1));
     var target =
@@ -199,7 +210,7 @@ const ANCHOR_FIX_SCRIPT = `
 export function patchHtmlAnchors(html: string): string {
   const m = html.match(/<\/body\s*>/i);
   if (m && typeof m.index === "number") {
-    return html.slice(0, m.index) + ANCHOR_FIX_SCRIPT + html.slice(m.index);
+    return html.slice(0, m.index) + PREVIEW_LINK_SCRIPT + html.slice(m.index);
   }
-  return html + ANCHOR_FIX_SCRIPT;
+  return html + PREVIEW_LINK_SCRIPT;
 }

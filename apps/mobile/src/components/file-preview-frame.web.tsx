@@ -1,3 +1,4 @@
+import { HTML_PREVIEW_SANDBOX } from "@liaoran/shared/files/file-preview";
 import { createElement } from "react";
 import {
   ActivityIndicator,
@@ -10,7 +11,6 @@ import { useAuthenticatedObjectUrl } from "../lib/use-authenticated-object-url";
 import type { FilePreviewFrameSource } from "./file-preview-frame";
 
 interface FilePreviewFrameProps {
-  sandbox?: string;
   source: FilePreviewFrameSource;
   style?: StyleProp<ViewStyle>;
   title?: string;
@@ -25,7 +25,6 @@ const iframeStyle = {
 } as const;
 
 export function FilePreviewFrame({
-  sandbox,
   source,
   style,
   title = "File preview",
@@ -50,8 +49,7 @@ export function FilePreviewFrame({
   return (
     <View style={style}>
       {createElement("iframe", {
-        sandbox:
-          html == null ? undefined : (sandbox ?? "allow-scripts allow-popups"),
+        sandbox: html == null ? undefined : HTML_PREVIEW_SANDBOX,
         src: html == null ? objectUrl : undefined,
         srcDoc: html ?? undefined,
         style: iframeStyle,

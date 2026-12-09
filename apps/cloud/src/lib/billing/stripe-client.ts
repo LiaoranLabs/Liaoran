@@ -252,14 +252,20 @@ export function normalizeStripeSubscription(raw: unknown): StripeSubscription {
 export async function findStripePriceIdByLookupKey(
   config: StripeBillingConfig,
   lookupKey: string,
+  { requireActiveProduct = false }: { requireActiveProduct?: boolean } = {},
 ): Promise<string> {
   const params = new URLSearchParams();
   params.append("lookup_keys[]", lookupKey);
   params.append("active", "true");
   params.append("limit", "1");
+  if (requireActiveProduct) params.append("expand[]", "data.product");
 
   const response = await stripeRequest<{
-    data?: Array<{ id?: unknown; lookup_key?: unknown }>;
+    data?: Array<{
+      id?: unknown;
+      lookup_key?: unknown;
+      product?: { id?: unknown; active?: unknown } | null;
+    }>;
   }>(config, `/v1/prices?${params.toString()}`);
   const price = response.data?.[0];
   const id = readString(price?.id);
@@ -269,6 +275,15 @@ export async function findStripePriceIdByLookupKey(
     throw new StripeApiError(
       `Stripe price not found for ${lookupKey}`,
       404,
+      response,
+    );
+  }
+
+  if (requireActiveProduct && price?.product?.active !== true) {
+    const productId = readString(price?.product?.id);
+    throw new StripeApiError(
+      `Stripe price ${id} for ${lookupKey} has an unavailable product${productId ? ` (${productId})` : ""}`,
+      503,
       response,
     );
   }
@@ -419,15 +434,15 @@ export async function createStripeSubscriptionCheckout(
     userId: string;
     plan: PaidBillingPlan;
     interval: BillingInterval;
+    priceId: string;
+    priceLookupKey: string;
   },
 ): Promise<string> {
-  const lookupKey = config.priceLookupKeys[input.plan][input.interval];
-  const priceId = await findStripePriceIdByLookupKey(config, lookupKey);
   const form = new URLSearchParams();
   appendForm(form, "mode", "subscription");
   appendForm(form, "customer", input.customerId);
   appendForm(form, "client_reference_id", input.userId);
-  appendForm(form, "line_items[0][price]", priceId);
+  appendForm(form, "line_items[0][price]", input.priceId);
   appendForm(form, "line_items[0][quantity]", 1);
   appendForm(form, "success_url", config.checkoutSuccessUrl);
   appendForm(form, "cancel_url", config.checkoutCancelUrl);
@@ -436,7 +451,11 @@ export async function createStripeSubscriptionCheckout(
     appendForm(form, `${prefix}[plan]`, input.plan);
     appendForm(form, `${prefix}[interval]`, input.interval);
   }
-  appendForm(form, "subscription_data[metadata][priceLookupKey]", lookupKey);
+  appendForm(
+    form,
+    "subscription_data[metadata][priceLookupKey]",
+    input.priceLookupKey,
+  );
 
   return stripeRedirectUrl(
     config,

@@ -15,7 +15,9 @@ function load(path, dependencies) {
   return module.exports;
 }
 
-function fixture(kind = "organization", role = "owner", stripeCustomerId = null) {
+const { StripeApiError } = load("../../src/lib/billing/stripe-client.ts", {});
+
+function fixture(kind = "organization", role = "owner", stripeCustomerId = null, checkoutError) {
   const calls = [];
   const actor = { id: "real-user", email: "owner@example.com", name: "Owner" };
   const tenantId = kind === "organization" ? "org_team" : actor.id;
@@ -47,7 +49,7 @@ function fixture(kind = "organization", role = "owner", stripeCustomerId = null)
     },
     "../lib/billing/revenuecat-webhook": { syncRevenueCatSubscriber: record("revenuecat-sync") },
     "../lib/billing/revenuecat-v2": {},
-    "../lib/billing/stripe-client": {},
+    "../lib/billing/stripe-client": { StripeApiError },
     "../lib/billing/stripe-config": { readStripeBillingConfig: () => ({}) },
     "../lib/billing/stripe-webhook": {},
     "../lib/billing/subscriptions": {},
@@ -57,10 +59,12 @@ function fixture(kind = "organization", role = "owner", stripeCustomerId = null)
       startStripePortal: record("portal", "https://billing.example/portal"),
       syncStripeSubscriptions: record("stripe-sync"),
       keepStripePlan: record("stripe-keep-plan"),
-      startSubscriptionCheckout: record("checkout", "https://checkout.example/subscription"),
+      startSubscriptionCheckout: checkoutError
+        ? async () => { throw checkoutError; }
+        : record("checkout", "https://checkout.example/subscription"),
     },
     "../lib/billing/usage-periods": {},
-    "../lib/log": {},
+    "../lib/log": { log: { warn: record("warn") } },
   });
   const request = (path, body, method = "POST") => billingRouter.request(path, {
     method, headers: { "content-type": "application/json" },
@@ -78,6 +82,22 @@ test("organization checkout charges its own payer and uses the real owner's emai
   assert.equal(monthly.userEmail, actor.email);
   assert.deepEqual([monthly.plan, monthly.interval], ["pro", "monthly"]);
   assert.deepEqual([yearly.plan, yearly.interval], ["max", "yearly"]);
+});
+
+test("subscription checkout reports an unavailable Stripe price without exposing provider details", async () => {
+  const error = new StripeApiError("price is not available because prod_archived is inactive", 400, {});
+  const { request, calls } = fixture("organization", "owner", null, error);
+  const response = await request("/checkout", { plan: "pro", interval: "monthly" });
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), {
+    error: "This subscription option is temporarily unavailable.",
+  });
+  assert.deepEqual(calls[0].args[2], {
+    plan: "pro",
+    interval: "monthly",
+    stripeStatus: 400,
+    error: error.message,
+  });
 });
 
 test("organization credit purchases use its own tenant database", async () => {

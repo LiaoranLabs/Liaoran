@@ -39,6 +39,9 @@ export function FilePreviewFrame({
   };
 
   if (onOpenExternalUrl) {
+    webViewProps.onOpenWindow = ({ nativeEvent: { targetUrl } }) => {
+      if (/^https?:\/\//i.test(targetUrl)) onOpenExternalUrl(targetUrl);
+    };
     webViewProps.onShouldStartLoadWithRequest = (req: WebViewNavigation) => {
       if (req.url === "about:blank") return true;
       if (req.url.startsWith("data:")) return true;

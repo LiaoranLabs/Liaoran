@@ -47,6 +47,7 @@ import {
   findStripeBillingConfig,
   readStripeBillingConfig,
 } from "../lib/billing/stripe-config";
+import { StripeApiError } from "../lib/billing/stripe-client";
 import {
   keepStripePlan,
   readStripeCustomerId,
@@ -271,7 +272,19 @@ billingRouter.post("/checkout", (c) =>
       });
       return c.json({ url } satisfies BillingRedirectResponse);
     } catch (error) {
-      if (error instanceof SubscriptionCheckoutConflict) return c.json({ error: error.message }, 409);
+      if (error instanceof SubscriptionCheckoutConflict)
+        return c.json({ error: error.message }, 409);
+      if (error instanceof StripeApiError) {
+        log.warn("billing", "Stripe subscription checkout unavailable", {
+          ...parsed.data,
+          stripeStatus: error.status,
+          error: error.message,
+        });
+        return c.json(
+          { error: "This subscription option is temporarily unavailable." },
+          503,
+        );
+      }
       throw error;
     }
   }),

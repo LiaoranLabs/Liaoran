@@ -250,6 +250,10 @@ export async function startSubscriptionCheckout(
     throw new SubscriptionCheckoutConflict("This account is unavailable");
   }
   await assertNoActiveSubscription(postgres, userId);
+  const priceLookupKey = config.priceLookupKeys[plan][interval];
+  const priceId = await findStripePriceIdByLookupKey(config, priceLookupKey, {
+    requireActiveProduct: true,
+  });
   const customerId = await ensureStripeCustomer({
     postgres,
     config,
@@ -266,6 +270,8 @@ export async function startSubscriptionCheckout(
     userId,
     plan,
     interval,
+    priceId,
+    priceLookupKey,
   });
 }
 

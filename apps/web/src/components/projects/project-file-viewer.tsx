@@ -16,6 +16,7 @@ import { useEffect, useRef, useState } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import {
   classifyFilePreview,
+  HTML_PREVIEW_SANDBOX,
   looksLikeTextContent,
   patchHtmlAnchors,
   type FilePreviewKind,
@@ -348,7 +349,7 @@ export function FileViewer({
           key={path}
           title={path}
           srcDoc={patchHtmlAnchors(content)}
-          sandbox="allow-scripts allow-popups"
+          sandbox={HTML_PREVIEW_SANDBOX}
           className="min-h-0 flex-1 border-0 bg-html-preview"
         />
       ) : showPreview && kind === "markdown" ? (
