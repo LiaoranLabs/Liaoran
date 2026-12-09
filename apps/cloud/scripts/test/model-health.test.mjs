@@ -16,7 +16,7 @@ function fixture(configuration, respond) {
       },
     },
     "../ai-config.ts": { readAiConfiguration: () => configuration },
-    "./index.ts": { getAiProvider: () => ({ createChatModel: ({ model }) => ({ model }) }) },
+    "./index.ts": { createChatModel: ({ model }) => ({ model }) },
   });
   return { checkConfiguredModels, requests };
 }

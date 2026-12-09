@@ -10,7 +10,7 @@ import { getAgentByName } from "agents";
 import type { LanguageModel, UIMessage } from "ai";
 
 import { buildToolSet, type ToolDeps } from "../lib/agent-tools";
-import { createEnvelopedWorkspaceTools } from "../lib/agent-tools/workspace-tools";
+import { createModelWorkspaceTools } from "../lib/agent-tools/workspace-tools";
 import type { AiMode } from "../lib/ai-config";
 import { serverConfiguredModel } from "../lib/ai-providers";
 import { assertCanStartAi, persistStepUsage } from "../lib/billing/ai-usage";
@@ -197,7 +197,7 @@ export class LiaoranSubAgent extends Think<Env> {
         currentTimeLine(new Date(), meta.userTimezone),
       ]),
       tools: {
-        ...createEnvelopedWorkspaceTools(nativeWorkspace),
+        ...createModelWorkspaceTools(nativeWorkspace),
         ...buildToolSet(deps, allowedTools),
       },
     };

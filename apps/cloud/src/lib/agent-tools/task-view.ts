@@ -43,7 +43,7 @@ interface TaskRow {
 export function createTaskViewTool(deps: ToolDeps) {
   return tool({
     description:
-      "Read a GTD task by ID. Returns title, status, priority, dates, description, projectId, sectionId, attachments with workspace paths, and recent comments. Use project_view for the section title. Defaults to the task you were assigned.",
+      "Read a GTD task by ID. Returns title, status, priority, dates, description, projectId, sectionId, attachments with workspace paths, and recent comments. Open an image or PDF attachment with read to view it. Use project_view for the section title. Defaults to the task you were assigned.",
     inputSchema: typeboxSchema(Parameters),
     execute: async (args) => {
       if (!args.taskId && deps.requireExplicitTaskId) {

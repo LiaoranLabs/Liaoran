@@ -1,4 +1,4 @@
-import type { LanguageModel } from "ai";
+import type { LanguageModelV4 } from "@ai-sdk/provider";
 import type { AiTokenUsage } from "./pricing/calculate.ts";
 import type { ModelPricing, ResolvedModelPrice } from "./pricing/catalog.ts";
 import type { AiBinding, AiProviderId, ProviderModel } from "./types.ts";
@@ -19,7 +19,7 @@ export interface AiProviderAdapter {
   readonly id: AiProviderId;
   normalizeBaseUrl(baseUrl?: string): string;
   requestHeaders(binding: AiBinding): Record<string, string>;
-  createChatModel(binding: AiBinding): LanguageModel;
+  createChatModel(binding: AiBinding): LanguageModelV4;
   listModels(
     binding: AiBinding,
     configuredChatBindings: readonly AiBinding[],

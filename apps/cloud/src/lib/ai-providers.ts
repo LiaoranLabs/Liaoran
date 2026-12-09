@@ -3,7 +3,7 @@ import {
   requireAiBinding,
   type AiMode,
 } from "./ai-config";
-import { getAiProvider } from "./ai-provider/index";
+import { createChatModel, getAiProvider } from "./ai-provider/index";
 import type { ProviderModel } from "./ai-provider/types";
 import type { LanguageModel } from "ai";
 
@@ -93,6 +93,5 @@ export function serverConfiguredModel(
   env: unknown,
   mode?: AiMode,
 ): LanguageModel {
-  const binding = requireAiBinding(env, mode);
-  return getAiProvider(binding.provider).createChatModel(binding);
+  return createChatModel(requireAiBinding(env, mode));
 }

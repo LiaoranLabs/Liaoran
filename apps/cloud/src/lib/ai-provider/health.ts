@@ -1,13 +1,13 @@
 import { generateText } from "ai";
 import { readAiConfiguration } from "../ai-config.ts";
 import { errorMessage } from "../log.ts";
-import { getAiProvider } from "./index.ts";
+import { createChatModel } from "./index.ts";
 import type { AiBinding } from "./types.ts";
 
 async function checkModel(binding: AiBinding): Promise<Error | null> {
   try {
     const { text } = await generateText({
-      model: getAiProvider(binding.provider).createChatModel(binding),
+      model: createChatModel(binding),
       system: "respond with exactly: pong",
       prompt: "ping",
       timeout: 60_000,

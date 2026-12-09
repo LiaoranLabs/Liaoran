@@ -80,6 +80,8 @@ APPLE_PRIVATE_KEY=
 # AI_PROVIDER={"low":{"provider":"cloudflare","model":"openai/gpt-4.1","baseUrl":"https://api.cloudflare.com/client/v4/accounts/YOUR_ACCOUNT_ID/ai","apiKey":"your-cloudflare-api-token"}}
 # OpenRouter defaults to https://openrouter.ai/api/v1; a custom baseUrl ends in /v1.
 # AI_PROVIDER={"low":{"provider":"openrouter","model":"openai/gpt-4.1","apiKey":"your-openrouter-key"},"high":{"provider":"openrouter","model":"your-high-model","apiKey":"your-openrouter-key"}}
+# The Agent's read tool sends images (PNG, JPEG, GIF, WebP) and PDFs of up to
+# 3.5 MB to the model, so every configured model must accept image and PDF input.
 # Cloudflare prices sync automatically; OpenRouter bills reported usage.cost.
 # pricingProvider/pricingModel fields are unsupported.
 # The retired AI_PRICING_OVERRIDES_JSON variable is ignored.

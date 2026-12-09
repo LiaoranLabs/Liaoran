@@ -310,6 +310,10 @@ Supported providers are `cloudflare`, `openrouter`, and `custom`. Each mode has 
   in `/v1`. The `custom` provider requires its OpenAI-compatible `baseUrl`.
   Trailing slashes are removed. Roots accept HTTP/HTTPS, without URL
   credentials, query parameters or fragments.
+- The Agent's `read` tool sends an image (PNG, JPEG, GIF, WebP) or PDF of up to
+  3.5 MB to the model in a user message after the tool result. Every configured
+  model must accept image and PDF input; a model or provider that rejects one
+  fails the run with the provider's error.
 - Providers use HTTP and share the Chat Completions adapter. Cloudflare appends
   `/v1/chat/completions`. OpenRouter and `custom` append `/chat/completions`.
   OpenRouter reasoning signatures survive tool calls.

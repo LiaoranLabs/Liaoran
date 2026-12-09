@@ -53,7 +53,10 @@ import {
 } from "../lib/agent-tools/mcp";
 import { typeboxSchema } from "../lib/agent-tools/schema";
 import { SKILL_TOOL_NAMES } from "../lib/agent-tools/skill-tools";
-import { createEnvelopedWorkspaceTools } from "../lib/agent-tools/workspace-tools";
+import {
+  createEnvelopedWorkspaceTools,
+  createModelWorkspaceTools,
+} from "../lib/agent-tools/workspace-tools";
 import type { AiMode } from "../lib/ai-config";
 import { serverConfiguredModel } from "../lib/ai-providers";
 import { assertTenantAvailable } from "../lib/account-state";
@@ -1074,7 +1077,7 @@ export class LiaoranTaskAgent extends Think<Env> {
       }),
       messages: withTurnContext(ctx.messages, turnContextLines),
       tools: {
-        ...workspaceTools,
+        ...createModelWorkspaceTools(nativeWorkspace),
         ...cloudTools,
         ...mcpToolSet,
         ...delegateTools,
