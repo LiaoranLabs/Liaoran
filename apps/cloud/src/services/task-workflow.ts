@@ -18,17 +18,6 @@ export type WorkflowAgentTaskStatus =
 
 const ACTIVE_TASK_STATUSES: WorkflowAgentTaskStatus[] = ["pending", "running"];
 const RUNNING_TASK_STATUS: WorkflowAgentTaskStatus = "running";
-const EXECUTION_BLOCKER_PREFIX = "[execution]";
-
-function isExecutionDerivedBlockerReason(
-  reason: string | null | undefined,
-): boolean {
-  return Boolean(reason?.startsWith(`${EXECUTION_BLOCKER_PREFIX} `));
-}
-
-function buildExecutionBlockedReason(taskName: string): string {
-  return `${EXECUTION_BLOCKER_PREFIX} Blocked by execution task: ${taskName}`;
-}
 
 type ActiveAgentTaskRow = {
   id: string;
@@ -45,8 +34,7 @@ export type QueueAgentTaskFailureReason =
   | "assignee_mismatch"
   | "task_not_discussable"
   | "task_has_active_task"
-  | "agent_has_active_task"
-  | "work_task_has_execution_children";
+  | "agent_has_active_task";
 
 export type QueueAgentTaskResult =
   | { ok: true; taskId: string }
@@ -140,24 +128,6 @@ export async function listActiveTasksForTask(
     );
 }
 
-export async function listSubTasks(db: Db, parentTaskId: string) {
-  return db
-    .select()
-    .from(schema.tasks)
-    .where(eq(schema.tasks.parentTaskId, parentTaskId));
-}
-
-export async function hasIncompleteSubTasks(
-  db: Db,
-  parentTaskId: string,
-): Promise<boolean> {
-  const children = await listSubTasks(db, parentTaskId);
-  return children.some(
-    (child: typeof schema.tasks.$inferSelect) =>
-      child.status !== "done" && child.status !== "archived",
-  );
-}
-
 async function requireRunnableAgent(
   db: Db,
   agentId: string,
@@ -209,13 +179,6 @@ async function evaluateQueueGates(
 
   const activeFailure = await failIfTaskHasActiveTask(db, params.task.id);
   if (activeFailure) return activeFailure;
-
-  if (await hasIncompleteSubTasks(db, params.task.id)) {
-    return fail(
-      "work_task_has_execution_children",
-      "Tasks with unfinished sub-tasks cannot queue agent tasks.",
-    );
-  }
 
   return { ok: true, taskId: "" };
 }

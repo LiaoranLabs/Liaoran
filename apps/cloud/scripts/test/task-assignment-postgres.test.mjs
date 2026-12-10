@@ -197,6 +197,33 @@ test("organization task assignment validates real members and preserves human sc
       assert.ok(await agents.getAgentUser(db, botId));
       assert.equal((await workflow.queueAgentTaskForTask(db, { taskId: botTask.id, agentId: botId })).ok, true);
     });
+    await t.test("requeues a parent while an agent-created subtask is unfinished", async () => {
+      const parent = await tasks.createTask(db, {
+        title: "Create follow-up work",
+        assigneeId: botId,
+      });
+      const params = { taskId: parent.id, agentId: botId };
+      const first = await workflow.queueAgentTaskForTask(db, params);
+      assert.equal(first.ok, true);
+      await agentTasks.markAgentTaskRunning(db, first.taskId);
+      const child = await tasks.createTask(
+        db,
+        { title: "Agent follow-up", parentTaskId: parent.id },
+        { actor: "agent", agentTaskId: first.taskId },
+      );
+      assert.equal(await agentTasks.completeAgentTask(db, first.taskId), true);
+
+      const rerun = await workflow.queueAgentTaskForTask(db, params);
+      assert.deepEqual(rerun, first);
+      assert.equal((await agentTasks.getAgentTask(db, rerun.taskId)).status, "pending");
+      const remainingChild = await tasks.getTask(db, child.id);
+      assert.equal(remainingChild.parentTaskId, parent.id);
+      assert.equal(remainingChild.status, "inbox");
+
+      const duplicate = await workflow.queueAgentTaskForTask(db, params);
+      assert.equal(duplicate.ok, false);
+      assert.equal(duplicate.reason, "task_has_active_task");
+    });
     await t.test("committed human ownership stops actual bot runtime, protects late writes and retries cleanup without reusing the run", async () => {
       const values = new Map();
       const pending = [];

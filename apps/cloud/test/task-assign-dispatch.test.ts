@@ -123,12 +123,12 @@ describe("task_assign execution dispatch", () => {
     expect(await f.runs()).toEqual([]);
   });
 
-  it("does not dispatch a task with unfinished subtasks", async () => {
+  it("dispatches a task with unfinished subtasks", async () => {
     const f = await fixture();
     await createTask(f.db, { title: "Unfinished child", parentTaskId: f.task.id });
-    expect(await f.execute()).toMatchObject({ ok: false, error: { code: "dispatch_failed" } });
-    expect(await f.runs()).toEqual([]);
-    expect(runtime.startTask).not.toHaveBeenCalled();
+    expect(await f.execute()).toMatchObject({ ok: true, data: { taskId: f.task.id } });
+    expect(await f.runs()).toHaveLength(1);
+    expect(runtime.startTask).toHaveBeenCalledOnce();
   });
 
   it("keeps only one active run when two callers dispatch the same task concurrently", async () => {
