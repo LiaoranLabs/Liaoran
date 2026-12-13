@@ -26,7 +26,11 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { EnergyChip, PriorityChip } from "@/lib/task-meta";
-import { useActiveAgentTaskIds, useAgents } from "@/hooks/use-agents";
+import {
+  useActiveAgentTaskIds,
+  useAgents,
+  type AgentSummary,
+} from "@/hooks/use-agents";
 import { useAckAgentReview } from "@/hooks/use-agent-review";
 import { useProjects } from "@/hooks/use-projects";
 import { useSections } from "@/hooks/use-sections";
@@ -88,14 +92,11 @@ function ProjectScopeChip({ label }: { label: string }) {
   );
 }
 
-export function TaskItem({
-  task,
-  surface = "default",
-}: {
-  task: Task;
-  surface?: TaskItemSurface;
-}) {
-  const { t, locale } = useI18n();
+function stop(e: React.MouseEvent | React.PointerEvent) {
+  e.stopPropagation();
+}
+
+function useTaskItemEdits(task: Task) {
   const update = useUpdateTask();
   const del = useDeleteTask();
   const [occurrenceCompleted, setOccurrenceCompleted] = useState(false);
@@ -109,16 +110,12 @@ export function TaskItem({
   const setPatch = useTaskOverridesStore((s) => s.setPatch);
   const setDeleted = useTaskOverridesStore((s) => s.setDeleted);
   const clearOverride = useTaskOverridesStore((s) => s.clear);
-
   const ownOverride = useTaskOverridesStore((s) => s.overrides.get(task.id));
-  const effectiveTask = ownOverride?.patch
-    ? ({ ...task, ...ownOverride.patch } as Task)
-    : task;
+  const settle = () => clearOverride(task.id);
 
   const optimisticPatch = (patch: Partial<Task>) => {
     if (patch.status) setOccurrenceCompleted(false);
     setPatch(task.id, buildTaskUpdatePatch(task, patch));
-    const settle = () => clearOverride(task.id);
     update.mutate(
       { taskId: task.id, ...patch },
       {
@@ -133,324 +130,353 @@ export function TaskItem({
     );
   };
 
-  task = effectiveTask;
-  const rowRef = useRef<HTMLDivElement>(null);
-  const ackLiaoran = useAckAgentReview();
-  const openTaskDetail = useUiStore((s) => s.openTaskDetail);
-  const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
-  const taskListFocusTaskId = useUiStore((s) => s.taskListFocusTaskId);
-  const consumeTaskListFocus = useUiStore((s) => s.consumeTaskListFocus);
-  const contexts = contextNamesFromLabels(task.labels);
-  const priority = task.priority ?? null;
-  const energy = task.energyLevel ?? null;
-  const labels = filterLabelsByKind(task.labels, "label");
-  const status = task.status as TaskStatus;
-  const statusLabel = t(TASK_STATUS_LABEL_KEYS[status]);
-  const statusTone = TASK_STATUS_CHIP_TONE[status];
-  const isDone = status === "done";
+  const remove = () => {
+    setDeleted(task.id);
+    del.mutate(task.id, { onSuccess: settle, onError: settle });
+  };
+
+  return {
+    task: ownOverride?.patch
+      ? ({ ...task, ...ownOverride.patch } as Task)
+      : task,
+    occurrenceCompleted,
+    optimisticPatch,
+    remove,
+    saving: update.isPending,
+    removing: del.isPending,
+  };
+}
+
+function useProjectScopeLabel(task: Task) {
+  const { data: projects = [] } = useProjects(true);
+  const { data: sections = [] } = useSections(task.projectId ?? null, {
+    includeArchived: true,
+  });
+  const project = task.projectId
+    ? projects.find((p) => p.id === task.projectId)
+    : null;
+  if (!project) return null;
+  const section = task.sectionId
+    ? sections.find((s) => s.id === task.sectionId)
+    : null;
+  return `${project.name}${section ? `/${section.title}` : ""}`;
+}
+
+function TaskCompletionButton({
+  isDone,
+  occurrenceCompleted,
+  disabled,
+  onToggle,
+}: {
+  isDone: boolean;
+  occurrenceCompleted: boolean;
+  disabled: boolean;
+  onToggle: () => void;
+}) {
+  const { t } = useI18n();
   const showCompleted = isDone || occurrenceCompleted;
   const completionRef = useTaskFieldAnimation<HTMLButtonElement>(
     showCompleted ? "done" : "open",
     { enabled: showCompleted, color: "var(--complete-action)" },
   );
-  const isArchived = status === "archived";
-  const { data: projects = [] } = useProjects(true);
-  const { data: sections = [] } = useSections(task.projectId ?? null, {
-    includeArchived: true,
+  const label = occurrenceCompleted
+    ? t("task.statusFeedback.occurrenceCompleted")
+    : isDone
+      ? t("task.markUndone")
+      : t("task.markDone");
+
+  return (
+    <button
+      ref={completionRef}
+      type="button"
+      disabled={disabled}
+      onClick={(e) => {
+        stop(e);
+        onToggle();
+      }}
+      className={cn(
+        "group flex size-5 shrink-0 items-center justify-center rounded border transition motion-safe:active:scale-90",
+        showCompleted
+          ? "border-complete-action bg-complete-action hover:bg-complete-action-hover"
+          : "border-muted-foreground/40 hover:border-primary",
+      )}
+      aria-label={label}
+      title={label}
+    >
+      <Check
+        className={cn(
+          "size-3 transition-opacity",
+          showCompleted
+            ? "text-complete-action-foreground opacity-100"
+            : "text-primary opacity-0 group-hover:opacity-100",
+        )}
+        strokeWidth={showCompleted ? 3 : 2}
+      />
+    </button>
+  );
+}
+
+function TaskStatusChip({
+  status,
+  disabled,
+  onSelect,
+}: {
+  status: TaskStatus;
+  disabled: boolean;
+  onSelect: (status: TaskStatus) => void;
+}) {
+  const { t } = useI18n();
+  const statusLabel = t(TASK_STATUS_LABEL_KEYS[status]);
+  const statusTone = TASK_STATUS_CHIP_TONE[status];
+  const statusRef = useTaskFieldAnimation<HTMLButtonElement>(status, {
+    color: "currentColor",
   });
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <button
+            ref={statusRef}
+            type="button"
+            disabled={disabled}
+            onClick={stop}
+            onPointerDown={stop}
+            aria-label={statusLabel}
+            className={cn(
+              "mr-2 inline-flex items-center whitespace-nowrap rounded px-2 py-0.5 align-middle text-xs font-medium transition hover:ring-1 hover:ring-ring/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              statusTone ?? "bg-muted/40 text-muted-foreground",
+            )}
+          />
+        }
+      >
+        {statusLabel}
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-44" onClick={stop}>
+        <TaskStatusMenuItems status={status} onSelect={onSelect} />
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function TaskDueChip({
+  task,
+  label,
+  closed,
+}: {
+  task: Task;
+  label: string;
+  closed: boolean;
+}) {
+  const { t } = useI18n();
+  const dueDateRef = useTaskFieldAnimation<HTMLSpanElement>(label);
+
+  return (
+    <span
+      ref={dueDateRef}
+      className={cn(
+        "inline-flex items-center gap-1 rounded-sm leading-none",
+        closed ? "text-muted-foreground" : dueDateTone(task.dueDate ?? null),
+      )}
+    >
+      <Calendar className="size-3" />
+      {label}
+      {task.alarmEnabled && !closed && (
+        <BellRing className="size-3" aria-label={t("task.list.alarm")} />
+      )}
+    </span>
+  );
+}
+
+function TaskOwnerChip({
+  task,
+  agents,
+  assignee,
+  isOrganization,
+}: {
+  task: Task;
+  agents: readonly AgentSummary[];
+  assignee: AgentSummary | null | undefined;
+  isOrganization: boolean;
+}) {
+  const owner = useTaskOwnerLabel(task.assigneeId, agents);
+
+  return (
+    <span className="inline-flex items-center gap-1 text-muted-foreground">
+      {isOrganization && !owner.isBot ? (
+        <UserRound className="size-3" />
+      ) : (
+        <LiaoranIcon className="size-3" />
+      )}
+      {isOrganization ? owner.label : assignee?.name}
+    </span>
+  );
+}
+
+function TaskAgentPill({ taskId }: { taskId: string }) {
+  const { t } = useI18n();
+  const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
+  const { data: activeAgentTaskIds } = useActiveAgentTaskIds();
+  const run = activeAgentTaskIds?.get(taskId);
+  const pill = run ? listAgentRunPill(run.status) : null;
+  if (!run?.id || !pill) return null;
+  const runId = run.id;
+
+  return (
+    <button
+      type="button"
+      onClick={(e) => {
+        stop(e);
+        openAgentTerminal(runId);
+      }}
+      className={`${AGENT_PILL_BASE} ${RUN_INDICATOR_TONE_CLASSES[pill.tone]}`}
+      title={t(pill.labelKey)}
+      aria-label={t(pill.labelKey)}
+    >
+      <RunIndicatorIcon indicator={pill} className="size-3" />
+      <span>{t(pill.labelKey)}</span>
+    </button>
+  );
+}
+
+function TaskItemMeta({ task, closed }: { task: Task; closed: boolean }) {
+  const { t, locale } = useI18n();
   const { data: agents = [] } = useAgents();
   const { isOrganization } = useCurrentSpace();
-  const owner = useTaskOwnerLabel(task.assigneeId, agents);
-  const { data: activeAgentTaskIds } = useActiveAgentTaskIds();
-  const activeAgentRun = activeAgentTaskIds?.get(task.id) ?? null;
-  const activeAgentTaskId = activeAgentRun?.id ?? null;
-
-  const agentPill = activeAgentRun
-    ? listAgentRunPill(activeAgentRun.status)
-    : null;
-  const project = task.projectId
-    ? projects.find((p) => p.id === task.projectId)
-    : null;
-  const section = task.sectionId
-    ? sections.find((s) => s.id === task.sectionId)
-    : null;
-  const projectScopeLabel = project
-    ? `${project.name}${section ? `/${section.title}` : ""}`
+  const projectScopeLabel = useProjectScopeLabel(task);
+  const contexts = contextNamesFromLabels(task.labels);
+  const labels = filterLabelsByKind(task.labels, "label");
+  const dueLabel = formatDueDate(task.dueDate ?? null, {
+    locale,
+    schedule: task,
+  });
+  const recurrenceLabel = task.recurrence
+    ? formatRecurrenceLabel(task.recurrence, t)
     : null;
   const assignee = task.assigneeId
     ? agents.find((a) => a.id === task.assigneeId)
     : null;
-  const displayDate = task.dueDate ?? null;
-  const dueLabel = formatDueDate(displayDate, { locale, schedule: task });
-  const statusRef = useTaskFieldAnimation<HTMLButtonElement>(status, {
-    color: "currentColor",
-  });
-  const dueDateRef = useTaskFieldAnimation<HTMLSpanElement>(dueLabel);
-
-  const dueTone =
-    isDone || isArchived ? "text-muted-foreground" : dueDateTone(displayDate);
-  const recurrence = task.recurrence;
-  const recurrenceLabel = recurrence
-    ? formatRecurrenceLabel(recurrence, t)
-    : null;
-
-  const hasMetadataLine =
-    !!dueLabel ||
-    !!recurrenceLabel ||
-    contexts.length > 0 ||
-    labels.length > 0 ||
-    priority !== null ||
-    energy !== null ||
-    !!projectScopeLabel ||
-    !!assignee ||
-    isOrganization;
-
-  const awaitingReview = isAwaitingReviewTask(task);
-  const reviewStripeClass = awaitingReview ? "border-l-2 border-review" : "";
-  const attentionMarker = taskAttentionMarker(task, new Date());
-  const isStaleCapture = attentionMarker === "staleCapture";
-
-  function stop(e: React.MouseEvent | React.PointerEvent) {
-    e.stopPropagation();
-  }
-
-  useEffect(() => {
-    if (taskListFocusTaskId !== task.id) return;
-    if (!consumeTaskListFocus(task.id)) return;
-    rowRef.current?.focus({ preventScroll: true });
-    rowRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [consumeTaskListFocus, task.id, taskListFocusTaskId]);
+  const showOwner = !!assignee || isOrganization;
+  const hasMetadataLine = [
+    dueLabel,
+    recurrenceLabel,
+    contexts.length,
+    labels.length,
+    task.priority,
+    task.energyLevel,
+    projectScopeLabel,
+    showOwner,
+  ].some(Boolean);
+  if (!hasMetadataLine) return null;
 
   return (
     <div
-      ref={rowRef}
-      role="group"
-      aria-label={task.title}
-      tabIndex={0}
-      onClick={() => openTaskDetail(task.id)}
-      onKeyDown={(e) => {
-        if (
-          surface === "to-review" &&
-          task.agentLastRunId &&
-          e.key === "Enter"
-        ) {
-          e.preventDefault();
-          ackLiaoran.mutate(task.id);
-          return;
-        }
-        if (surface === "to-review" && (e.key === "e" || e.key === "E")) {
-          e.preventDefault();
-          openTaskDetail(task.id);
-          return;
-        }
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          openTaskDetail(task.id);
-        }
-      }}
-      className={cn(
-        "flex cursor-pointer items-start gap-3 rounded-md border border-border bg-background px-3 py-2.5 transition-colors hover:bg-accent/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
-        isStaleCapture &&
-          "border-warning-border bg-warning-subtle/40 hover:bg-warning-subtle/60",
-        isDone && "opacity-70",
-        isArchived && "opacity-60",
-        reviewStripeClass,
-      )}
+      className="mt-1 flex flex-wrap items-center gap-1.5 text-xs"
+      data-testid="task-metadata-row"
     >
-      <button
-        ref={completionRef}
-        type="button"
-        disabled={update.isPending || occurrenceCompleted}
-        onClick={(e) => {
-          stop(e);
-          optimisticPatch(
-            isDone ? { status: "inbox" as const } : { status: "done" as const },
-          );
-        }}
-        className={cn(
-          "group flex size-5 shrink-0 items-center justify-center rounded border transition motion-safe:active:scale-90",
-          showCompleted
-            ? "border-complete-action bg-complete-action hover:bg-complete-action-hover"
-            : "border-muted-foreground/40 hover:border-primary",
-        )}
-        aria-label={
-          occurrenceCompleted
-            ? t("task.statusFeedback.occurrenceCompleted")
-            : isDone
-              ? t("task.markUndone")
-              : t("task.markDone")
-        }
-        title={
-          occurrenceCompleted
-            ? t("task.statusFeedback.occurrenceCompleted")
-            : isDone
-              ? t("task.markUndone")
-              : t("task.markDone")
-        }
-      >
-        <Check
-          className={cn(
-            "size-3 transition-opacity",
-            showCompleted
-              ? "text-complete-action-foreground opacity-100"
-              : "text-primary opacity-0 group-hover:opacity-100",
-          )}
-          strokeWidth={showCompleted ? 3 : 2}
-        />
-      </button>
-      <div className="flex-1 min-w-0 text-left">
-        <div className="min-w-0 break-words text-sm">
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <button
-                  ref={statusRef}
-                  type="button"
-                  disabled={update.isPending || occurrenceCompleted}
-                  onClick={stop}
-                  onPointerDown={stop}
-                  aria-label={statusLabel}
-                  className={cn(
-                    "mr-2 inline-flex items-center whitespace-nowrap rounded px-2 py-0.5 align-middle text-xs font-medium transition hover:ring-1 hover:ring-ring/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                    statusTone ?? "bg-muted/40 text-muted-foreground",
-                  )}
-                />
-              }
-            >
-              {statusLabel}
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-44" onClick={stop}>
-              <TaskStatusMenuItems
-                status={status}
-                onSelect={(nextStatus) =>
-                  optimisticPatch({ status: nextStatus })
-                }
-              />
-            </DropdownMenuContent>
-          </DropdownMenu>
+      {dueLabel && <TaskDueChip task={task} label={dueLabel} closed={closed} />}
+      {recurrenceLabel && (
+        <span className="inline-flex items-center gap-1 leading-none text-success-foreground">
+          <RotateCw className="size-3" />
+          {recurrenceLabel}
+        </span>
+      )}
+      {contexts.map((c) => (
+        <span
+          key={c}
+          className="inline-flex items-center gap-1 text-info-foreground"
+        >
+          <AtSign className="size-3 opacity-70" />
+          {c.replace(/^@/, "")}
+        </span>
+      ))}
+      {labels.map((label) => {
+        const hex = resolveChipHex(label.color);
+        return (
           <span
+            key={label.name}
             className={cn(
-              "font-medium",
-              (isDone || isArchived) &&
-                "text-muted-foreground line-through decoration-muted-foreground/40 decoration-1",
+              "inline-flex items-center gap-1",
+              !hex && "text-muted-foreground",
             )}
+            style={hex ? { color: hex } : undefined}
           >
-            <InlineMarkdown content={task.title} />
+            <Tag className="size-3 opacity-70" />
+            {label.name}
           </span>
-        </div>
-        {hasMetadataLine && (
-          <div
-            className="mt-1 flex flex-wrap items-center gap-1.5 text-xs"
-            data-testid="task-metadata-row"
-          >
-            {dueLabel && (
-              <span
-                ref={dueDateRef}
-                className={cn(
-                  "inline-flex items-center gap-1 rounded-sm leading-none",
-                  dueTone,
-                )}
-              >
-                <Calendar className="size-3" />
-                {dueLabel}
-                {task.alarmEnabled && !isDone && !isArchived && (
-                  <BellRing
-                    className="size-3"
-                    aria-label={t("task.list.alarm")}
-                  />
-                )}
-              </span>
-            )}
-            {recurrenceLabel && (
-              <span className="inline-flex items-center gap-1 leading-none text-success-foreground">
-                <RotateCw className="size-3" />
-                {recurrenceLabel}
-              </span>
-            )}
-            {contexts.map((c) => (
-              <span
-                key={c}
-                className="inline-flex items-center gap-1 text-info-foreground"
-              >
-                <AtSign className="size-3 opacity-70" />
-                {c.replace(/^@/, "")}
-              </span>
-            ))}
-            {labels.map((label) => {
-              const hex = resolveChipHex(label.color);
-              return (
-                <span
-                  key={label.name}
-                  className={cn(
-                    "inline-flex items-center gap-1",
-                    !hex && "text-muted-foreground",
-                  )}
-                  style={hex ? { color: hex } : undefined}
-                >
-                  <Tag className="size-3 opacity-70" />
-                  {label.name}
-                </span>
-              );
-            })}
-            {priority && <PriorityChip value={priority} />}
-            {energy && <EnergyChip value={energy} />}
-            {projectScopeLabel && (
-              <ProjectScopeChip label={projectScopeLabel} />
-            )}
-            {(assignee || isOrganization) && (
-              <span className="inline-flex items-center gap-1 text-muted-foreground">
-                {isOrganization && !owner.isBot ? (
-                  <UserRound className="size-3" />
-                ) : (
-                  <LiaoranIcon className="size-3" />
-                )}
-                {isOrganization ? owner.label : assignee?.name}
-              </span>
-            )}
-            {activeAgentTaskId && agentPill && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  stop(e);
-                  openAgentTerminal(activeAgentTaskId);
-                }}
-                className={`${AGENT_PILL_BASE} ${RUN_INDICATOR_TONE_CLASSES[agentPill.tone]}`}
-                title={t(agentPill.labelKey)}
-                aria-label={t(agentPill.labelKey)}
-              >
-                <RunIndicatorIcon indicator={agentPill} className="size-3" />
-                <span>{t(agentPill.labelKey)}</span>
-              </button>
-            )}
-          </div>
-        )}
-      </div>
-      {attentionMarker === "overdue" && !isDone && !isArchived && (
-        <span
-          className="inline-flex shrink-0 items-center gap-1 rounded bg-due-overdue px-1.5 py-0.5 text-xs font-medium text-due-overdue-foreground"
-          title={t("task.list.overdueHint")}
-        >
-          <Hourglass className="size-3" />
-          {t("task.list.overdue")}
-        </span>
+        );
+      })}
+      {task.priority && <PriorityChip value={task.priority} />}
+      {task.energyLevel && <EnergyChip value={task.energyLevel} />}
+      {projectScopeLabel && <ProjectScopeChip label={projectScopeLabel} />}
+      {showOwner && (
+        <TaskOwnerChip
+          task={task}
+          agents={agents}
+          assignee={assignee}
+          isOrganization={isOrganization}
+        />
       )}
-      {isStaleCapture && (
-        <span
-          className="inline-flex shrink-0 items-center gap-1 rounded bg-warning px-1.5 py-0.5 text-xs font-medium text-warning-foreground"
-          title={t("task.list.staleCapture")}
-        >
-          <Hourglass className="size-3" />
-          {t("task.list.staleCapture")}
-        </span>
-      )}
-      {task.agentLastRunId && (
+      <TaskAgentPill taskId={task.id} />
+    </div>
+  );
+}
+
+function TaskAttentionBadge({
+  marker,
+  closed,
+}: {
+  marker: ReturnType<typeof taskAttentionMarker>;
+  closed: boolean;
+}) {
+  const { t } = useI18n();
+  if (marker === "overdue" && !closed) {
+    return (
+      <span
+        className="inline-flex shrink-0 items-center gap-1 rounded bg-due-overdue px-1.5 py-0.5 text-xs font-medium text-due-overdue-foreground"
+        title={t("task.list.overdueHint")}
+      >
+        <Hourglass className="size-3" />
+        {t("task.list.overdue")}
+      </span>
+    );
+  }
+  if (marker === "staleCapture") {
+    return (
+      <span
+        className="inline-flex shrink-0 items-center gap-1 rounded bg-warning px-1.5 py-0.5 text-xs font-medium text-warning-foreground"
+        title={t("task.list.staleCapture")}
+      >
+        <Hourglass className="size-3" />
+        {t("task.list.staleCapture")}
+      </span>
+    );
+  }
+  return null;
+}
+
+function TaskItemActions({
+  lastRunId,
+  isArchived,
+  disabled,
+  onRemove,
+}: {
+  lastRunId: string | null | undefined;
+  isArchived: boolean;
+  disabled: boolean;
+  onRemove: () => void;
+}) {
+  const { t } = useI18n();
+  const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
+
+  return (
+    <>
+      {lastRunId && (
         <button
           type="button"
           onClick={(e) => {
             stop(e);
-            if (task.agentLastRunId) {
-              openAgentTerminal(task.agentLastRunId);
-            }
+            openAgentTerminal(lastRunId);
           }}
           className="text-muted-foreground hover:text-foreground"
           title={t("task.liaoran.openTerminal")}
@@ -463,19 +489,13 @@ export function TaskItem({
         type="button"
         onClick={(e) => {
           stop(e);
-          if (isArchived) {
-            setDeleted(task.id);
-            const settle = () => clearOverride(task.id);
-            del.mutate(task.id, { onSuccess: settle, onError: settle });
-          } else {
-            optimisticPatch({ status: "archived" });
-          }
+          onRemove();
         }}
         className={cn(
           "text-muted-foreground",
           isArchived ? "hover:text-destructive" : "hover:text-foreground",
         )}
-        disabled={del.isPending || update.isPending}
+        disabled={disabled}
         title={isArchived ? t("task.delete") : t("task.archive")}
       >
         {isArchived ? (
@@ -484,6 +504,112 @@ export function TaskItem({
           <Archive className="size-4" />
         )}
       </button>
+    </>
+  );
+}
+
+export function TaskItem({
+  task: storedTask,
+  surface = "default",
+}: {
+  task: Task;
+  surface?: TaskItemSurface;
+}) {
+  const {
+    task,
+    occurrenceCompleted,
+    optimisticPatch,
+    remove,
+    saving,
+    removing,
+  } = useTaskItemEdits(storedTask);
+  const rowRef = useRef<HTMLDivElement>(null);
+  const ackLiaoran = useAckAgentReview();
+  const openTaskDetail = useUiStore((s) => s.openTaskDetail);
+  const taskListFocusTaskId = useUiStore((s) => s.taskListFocusTaskId);
+  const consumeTaskListFocus = useUiStore((s) => s.consumeTaskListFocus);
+  const status = task.status as TaskStatus;
+  const isDone = status === "done";
+  const isArchived = status === "archived";
+  const closed = isDone || isArchived;
+  const statusLocked = saving || occurrenceCompleted;
+  const attentionMarker = taskAttentionMarker(task, new Date());
+
+  useEffect(() => {
+    if (taskListFocusTaskId !== task.id) return;
+    if (!consumeTaskListFocus(task.id)) return;
+    rowRef.current?.focus({ preventScroll: true });
+    rowRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [consumeTaskListFocus, task.id, taskListFocusTaskId]);
+
+  function handleKeyDown(e: React.KeyboardEvent) {
+    if (surface === "to-review" && task.agentLastRunId && e.key === "Enter") {
+      e.preventDefault();
+      ackLiaoran.mutate(task.id);
+      return;
+    }
+    if (surface === "to-review" && (e.key === "e" || e.key === "E")) {
+      e.preventDefault();
+      openTaskDetail(task.id);
+      return;
+    }
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      openTaskDetail(task.id);
+    }
+  }
+
+  return (
+    <div
+      ref={rowRef}
+      role="group"
+      aria-label={task.title}
+      tabIndex={0}
+      onClick={() => openTaskDetail(task.id)}
+      onKeyDown={handleKeyDown}
+      className={cn(
+        "flex cursor-pointer items-start gap-3 rounded-md border border-border bg-background px-3 py-2.5 transition-colors hover:bg-accent/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+        attentionMarker === "staleCapture" &&
+          "border-warning-border bg-warning-subtle/40 hover:bg-warning-subtle/60",
+        isDone && "opacity-70",
+        isArchived && "opacity-60",
+        isAwaitingReviewTask(task) && "border-l-2 border-review",
+      )}
+    >
+      <TaskCompletionButton
+        isDone={isDone}
+        occurrenceCompleted={occurrenceCompleted}
+        disabled={statusLocked}
+        onToggle={() => optimisticPatch({ status: isDone ? "inbox" : "done" })}
+      />
+      <div className="flex-1 min-w-0 text-left">
+        <div className="min-w-0 break-words text-sm">
+          <TaskStatusChip
+            status={status}
+            disabled={statusLocked}
+            onSelect={(nextStatus) => optimisticPatch({ status: nextStatus })}
+          />
+          <span
+            className={cn(
+              "font-medium",
+              closed &&
+                "text-muted-foreground line-through decoration-muted-foreground/40 decoration-1",
+            )}
+          >
+            <InlineMarkdown content={task.title} />
+          </span>
+        </div>
+        <TaskItemMeta task={task} closed={closed} />
+      </div>
+      <TaskAttentionBadge marker={attentionMarker} closed={closed} />
+      <TaskItemActions
+        lastRunId={task.agentLastRunId}
+        isArchived={isArchived}
+        disabled={removing || saving}
+        onRemove={() =>
+          isArchived ? remove() : optimisticPatch({ status: "archived" })
+        }
+      />
     </div>
   );
 }
