@@ -5,6 +5,7 @@ import {
 } from "../task-schedule.ts";
 import { deviceTimezone } from "../util/timezone.ts";
 import { buildTaskStatusPatch } from "../util/task-status-patch.ts";
+import { formatTaskStatusFeedback } from "../util/task-status-feedback.ts";
 import { syncTaskFromSource } from "../util/task-source.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -720,6 +721,17 @@ test(
           assert.equal(task.time, time);
           assert.equal(task.timezone, timezone);
           assert.deepEqual(task.recurrence, recurrence);
+          assert.deepEqual(
+            formatTaskStatusFeedback("zh-CN", "done", "next", task),
+            {
+              message: "本次已完成",
+              nextOccurrence: `下次 · ${day}${time ? ` · ${time}` : ""}`,
+            },
+          );
+          assert.equal(
+            formatTaskStatusFeedback("zh-CN", "next", "next", task),
+            null,
+          );
           const change = canonicalBatches.at(-1)?.[0];
           assert.equal(change?.op, "put");
           if (change?.op === "put" && change.entity === "tasks") {

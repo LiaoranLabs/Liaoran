@@ -1063,6 +1063,10 @@ export const zhCN: TranslationDictionary = {
   "task.status.archived": "已归档",
   "task.statusMenu.done": "完成",
   "task.statusMenu.archived": "归档",
+  "task.statusFeedback.changed": "状态已更新 · {status}",
+  "task.statusFeedback.occurrenceCompleted": "本次已完成",
+  "task.statusFeedback.nextOccurrence": "下次 · {date}",
+  "task.statusFeedback.failed": "无法更新任务状态",
 
   "task.priority.low": "低",
   "task.priority.medium": "中",

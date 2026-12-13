@@ -34,6 +34,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { useAgents } from "@/hooks/use-agents";
+import { useTaskFieldAnimation } from "@/hooks/use-task-field-animation";
 import { toast } from "sonner";
 import { useI18n } from "@/lib/i18n";
 import { isImeComposing } from "@/lib/keyboard";
@@ -173,6 +174,10 @@ export function TaskStateRow({
   } else if (variant === "someday" && task.dueDate) {
     suffix = ` · ${formatDueDate(task.dueDate, { locale, schedule: task })}`;
   }
+  const statusRef = useTaskFieldAnimation<HTMLButtonElement>(
+    `${task.status}${suffix}`,
+    { color: "currentColor" },
+  );
 
   function handleDoneToggle() {
     if (isDone) {
@@ -359,6 +364,7 @@ export function TaskStateRow({
         <DropdownMenuTrigger
           render={
             <button
+              ref={statusRef}
               type="button"
               aria-label={`${t(PILL_LABEL_KEYS[variant])}${suffix}`}
               className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition-colors hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${PILL_TONE[variant]}`}

@@ -1137,6 +1137,10 @@ export const messageKeys = [
   "task.status.archived",
   "task.statusMenu.done",
   "task.statusMenu.archived",
+  "task.statusFeedback.changed",
+  "task.statusFeedback.occurrenceCompleted",
+  "task.statusFeedback.nextOccurrence",
+  "task.statusFeedback.failed",
 
   "task.priority.low",
   "task.priority.medium",

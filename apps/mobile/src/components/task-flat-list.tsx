@@ -28,6 +28,7 @@ import {
   taskSwipeHandlers,
 } from "./task-list-common";
 import { TaskRow } from "./task-row";
+import { TaskStatusNotice } from "./task-status-notice";
 import { UndoToast } from "./undo-toast";
 import { useHiddenSearchRowList } from "../lib/use-hidden-search-row-list";
 import { useAgents } from "../lib/use-agents";
@@ -35,6 +36,7 @@ import { useTaskListRefresh } from "../lib/use-task-list-refresh";
 import { useUndoableDelete } from "../lib/use-undoable-delete";
 import { useI18n } from "../lib/i18n";
 import { useAllSections, useSections } from "../hooks/use-sections";
+import { useTaskStatusChange } from "../hooks/use-task-status-change";
 
 type IncludeTask = (task: Task) => boolean;
 
@@ -65,6 +67,7 @@ export function TaskFlatList({
   showStatusFilter = true,
 }: TaskFlatListProps) {
   const { t } = useI18n();
+  const { notice, updateStatus } = useTaskStatusChange();
   const snapshot = useSpaceSnapshot();
   const currentUserId =
     snapshot.space?.kind === "organization"
@@ -171,10 +174,10 @@ export function TaskFlatList({
         animateUncompleteExit={!taskWouldRemainVisible(item, "inbox")}
         animateArchiveExit={!taskWouldRemainVisible(item, "archived")}
         animateDeleteExit
-        {...taskSwipeHandlers(item, queue)}
+        {...taskSwipeHandlers(item, queue, updateStatus)}
       />
     ),
-    [queue, taskWouldRemainVisible],
+    [queue, taskWouldRemainVisible, updateStatus],
   );
   const renderTaskItem = useCallback<ListRenderItem<Task>>(
     ({ item }) => renderTaskRow(item),
@@ -262,6 +265,7 @@ export function TaskFlatList({
         />
       )}
 
+      <TaskStatusNotice notice={notice} />
       {pendingId && (
         <UndoToast message={t("mobile.undo.taskDeleted")} onUndo={undo} />
       )}

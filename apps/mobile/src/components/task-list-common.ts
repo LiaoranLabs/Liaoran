@@ -3,8 +3,8 @@ import {
   projectIdsToCreateProject,
   taskOrderScope,
   taskOrderScopeForFilters,
-  updateLocalTask,
   type Task,
+  type TaskStatus,
 } from "@liaoran/shared";
 import { getScopedLocalFirstClient } from "../lib/local-first";
 import { DEFAULT_OPEN_STATUSES, type TaskFilters } from "../lib/task-filters";
@@ -42,15 +42,13 @@ export function taskOrderScopeForList(
 export function taskSwipeHandlers(
   item: Task,
   queue: (id: string, run: () => void) => void,
+  updateStatus: (taskId: string, status: TaskStatus) => Promise<boolean>,
 ) {
   const localFirstClient = getScopedLocalFirstClient();
   return {
-    onComplete: () =>
-      void updateLocalTask(localFirstClient, item.id, { status: "done" }),
-    onUncomplete: () =>
-      void updateLocalTask(localFirstClient, item.id, { status: "inbox" }),
-    onArchive: () =>
-      void updateLocalTask(localFirstClient, item.id, { status: "archived" }),
+    onComplete: () => updateStatus(item.id, "done"),
+    onUncomplete: () => updateStatus(item.id, "inbox"),
+    onArchive: () => updateStatus(item.id, "archived"),
     onDelete: () =>
       queue(item.id, () => void deleteLocalTask(localFirstClient, item.id)),
   };

@@ -1,4 +1,6 @@
 import { useSpaceSnapshot } from "../stores/space-store";
+import { useTaskFieldAnimation } from "../hooks/use-task-field-animation";
+import { TaskFieldHighlight } from "./task-field-highlight";
 import { USE_NATIVE_DRIVER } from "../lib/animation";
 import { LiaoranIcon } from "./logo-mark";
 import type { Task, TaskPriority, TaskStatus } from "@liaoran/shared";
@@ -68,6 +70,7 @@ import {
   type PanGestureHandlerEventPayload,
   type PanGestureHandlerStateChangeEvent,
 } from "react-native-gesture-handler";
+import { useReducedMotion } from "react-native-reanimated";
 import { useOrganizationPeople } from "../lib/use-organization-people";
 import { useActiveAgentTaskIds, useAgents } from "../lib/use-agents";
 import { playImpact } from "../lib/haptics";
@@ -79,6 +82,7 @@ import {
   ENERGY_CLASSES,
   PRIORITY_CLASSES,
   TASK_STATUS_CLASSES,
+  TASK_STATUS_HALO_CLASSES,
   TONE_CLASSES,
 } from "../styles/themes/classes";
 import { InlineMarkdown } from "./inline-markdown";
@@ -95,11 +99,11 @@ interface TaskRowProps {
   task: Task;
   onPress?: () => void;
 
-  onComplete?: () => void;
+  onComplete?: () => Promise<boolean>;
 
-  onUncomplete?: () => void;
+  onUncomplete?: () => Promise<boolean>;
 
-  onArchive?: () => void;
+  onArchive?: () => Promise<boolean>;
 
   onDelete?: () => void;
   animateCompleteExit?: boolean;
@@ -514,6 +518,7 @@ const TaskRowContent = memo(function TaskRowContent({
   const [rowExiting, setRowExiting] = useState(false);
 
   const [pressed, setPressed] = useState(false);
+  const reducedMotion = useReducedMotion();
   const rawStatus = task.status as TaskStatus;
   const status = swipeVisualStatus ?? rawStatus;
   const swipeArmed = useTaskRowSwipeArmed(task.id);
@@ -582,6 +587,8 @@ const TaskRowContent = memo(function TaskRowContent({
     : null;
   const rowDate = task.dueDate ?? null;
   const dueTime = rowDate?.getTime();
+  const statusAnimation = useTaskFieldAnimation(status);
+  const dueDateAnimation = useTaskFieldAnimation(dueTime);
   const rowDateClassName =
     rowDate == null
       ? "text-recurrence-foreground"
@@ -845,7 +852,9 @@ const TaskRowContent = memo(function TaskRowContent({
     });
   }
 
-  function getSwipeHandler(side: SwipeActionSide) {
+  function getSwipeHandler(
+    side: SwipeActionSide,
+  ): (() => Promise<boolean> | void) | undefined {
     return side === "right" ? swipeRightHandler : swipeLeftHandler;
   }
 
@@ -900,10 +909,18 @@ const TaskRowContent = memo(function TaskRowContent({
     if (!handler || swipeCommitStartedRef.current) return;
     swipeCommitStartedRef.current = true;
     const previewStatus = getSwipeActionPreviewStatus(side);
-    const shouldExit = getSwipeActionShouldExit(side);
+    const shouldExit = !reducedMotion && getSwipeActionShouldExit(side);
     const completeSwipeAction = createTaskRowSwipeActionCommitter(() => {
       clearSwipeRevealFlags();
-      handler();
+      const saved = handler();
+      if (!saved) return;
+      void saved.then((ok) => {
+        if (ok) return;
+        setSwipeVisualStatus(null);
+        setRowExiting(false);
+        rowExitContentProgress.setValue(1);
+        rowExitProgress.setValue(1);
+      });
     }, TASK_ROW_SWIPE_ACTION_FALLBACK_MS);
     if (previewStatus) setSwipeVisualStatus(previewStatus);
     setSwipeArmedState(false);
@@ -975,13 +992,20 @@ const TaskRowContent = memo(function TaskRowContent({
     () => (
       <>
         <View className="flex-row items-start gap-2">
-          <View
+          <Animated.View
             className={cn(
               "max-w-[45%] shrink-0 justify-center rounded px-2.5",
               statusClasses.bg,
             )}
-            style={{ minHeight: titleLineHeight }}
+            style={[
+              statusAnimation.motionStyle,
+              { minHeight: titleLineHeight },
+            ]}
           >
+            <TaskFieldHighlight
+              animation={statusAnimation}
+              haloClassName={TASK_STATUS_HALO_CLASSES[status]}
+            />
             <Text
               className={cn(
                 "text-sm font-medium leading-4",
@@ -990,7 +1014,7 @@ const TaskRowContent = memo(function TaskRowContent({
             >
               {t(STATUS_LABEL_KEYS[status])}
             </Text>
-          </View>
+          </Animated.View>
           <View className="min-w-0 flex-1">
             <InlineMarkdown
               content={task.title}
@@ -1018,7 +1042,11 @@ const TaskRowContent = memo(function TaskRowContent({
               </View>
             )}
             {rowDate && (
-              <View className="flex-row items-center gap-1">
+              <Animated.View
+                className="flex-row items-center gap-1"
+                style={dueDateAnimation.motionStyle}
+              >
+                <TaskFieldHighlight animation={dueDateAnimation} />
                 <UiIcon as={Calendar} className={rowDateClassName} size={16} />
                 <Text className={cn("text-sm", rowDateClassName)}>
                   {formatDueDate(rowDate, { locale, schedule: task })}
@@ -1031,7 +1059,7 @@ const TaskRowContent = memo(function TaskRowContent({
                     accessibilityLabel={t("task.list.alarm")}
                   />
                 )}
-              </View>
+              </Animated.View>
             )}
             {recurrenceLabel && (
               <View className="flex-row items-center gap-1">
@@ -1153,6 +1181,7 @@ const TaskRowContent = memo(function TaskRowContent({
     [
       titleLineHeight,
       status,
+      statusAnimation,
       statusClasses,
       t,
       locale,
@@ -1160,6 +1189,7 @@ const TaskRowContent = memo(function TaskRowContent({
       isClosed,
       showDateRepeatChip,
       rowDate,
+      dueDateAnimation,
       rowDateClassName,
       task.alarmEnabled,
       recurrenceLabel,

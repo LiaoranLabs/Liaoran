@@ -16,6 +16,7 @@ import { useSortable } from "@dnd-kit/react/sortable";
 import { Hourglass, AtSign, Calendar, RotateCw, Tag } from "lucide-react";
 import { useActiveAgentTaskIds, useAgents } from "@/hooks/use-agents";
 import { useTaskLabels } from "@/hooks/use-labels";
+import { useTaskFieldAnimation } from "@/hooks/use-task-field-animation";
 import { useUpdateTask } from "@/hooks/use-tasks";
 import { useI18n } from "@/lib/i18n";
 import { dueDateTone, formatDueDate } from "@/lib/task-due";
@@ -116,6 +117,11 @@ export function KanbanCard({
   const status = task.status as TaskStatus;
   const statusLabelKey = TASK_STATUS_LABEL_KEYS[status];
   const statusTone = TASK_STATUS_CHIP_TONE[status];
+  const dueLabel = formatDueDate(due, { locale, schedule: task });
+  const statusRef = useTaskFieldAnimation<HTMLButtonElement>(status, {
+    color: "currentColor",
+  });
+  const dueDateRef = useTaskFieldAnimation<HTMLSpanElement>(dueLabel);
 
   const hasMetaLine =
     !!due ||
@@ -146,6 +152,7 @@ export function KanbanCard({
           <DropdownMenuTrigger
             render={
               <button
+                ref={statusRef}
                 type="button"
                 onClick={(e) => e.stopPropagation()}
                 onPointerDown={(e) => e.stopPropagation()}
@@ -195,10 +202,11 @@ export function KanbanCard({
           )}
           {due && (
             <span
-              className={`inline-flex items-center gap-1 text-xs leading-none ${dueTone}`}
+              ref={dueDateRef}
+              className={`inline-flex items-center gap-1 rounded-sm text-xs leading-none ${dueTone}`}
             >
               <Calendar className="size-3" />
-              {formatDueDate(due, { locale, schedule: task })}
+              {dueLabel}
             </span>
           )}
           {recurrence && (

@@ -3,6 +3,7 @@ import {
   createLocalTask,
   deleteLocalTask,
   extractErrorMessage,
+  getLocalTask,
   refreshLocalData,
   updateLocalTask,
   type Task,
@@ -11,6 +12,7 @@ import {
   type TaskStatus,
 } from "@liaoran/shared";
 import { contextNamesFromLabels } from "@liaoran/shared/util/label-kind";
+import { formatTaskStatusFeedback } from "@liaoran/shared/util/task-status-feedback";
 import {
   type QueryClient,
   type QueryKey,
@@ -18,11 +20,13 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { localFirstClient } from "@/lib/local-first";
 import { queryClient } from "@/query-client";
 import { api, scopedHeaders } from "@/api/client";
 import { assertSpaceWritable } from "@/lib/space-session";
 import { useLocalMutation } from "@/lib/local-mutation";
+import { useI18n } from "@/lib/i18n";
 import { filterTaskQueryTasks } from "@/lib/task-query";
 import { useTasks, useTask } from "@liaoran/shared/hooks/use-tasks";
 import { useProjects } from "@liaoran/shared/hooks/use-projects";
@@ -178,13 +182,34 @@ export const useCreateTask = () => {
   });
 };
 
-export const useUpdateTask = () =>
-  useLocalMutation<{ taskId: string } & Partial<Task>, Task>({
+export function useUpdateTask() {
+  const { locale } = useI18n();
+  return useLocalMutation<{ taskId: string } & Partial<Task>, Task>({
     run: async ({ taskId, ...patch }) => {
-      return updateLocalTask(localFirstClient, taskId, patch);
+      const previous = patch.status
+        ? getLocalTask(localFirstClient, taskId)?.status
+        : undefined;
+      const task = await updateLocalTask(localFirstClient, taskId, patch);
+      if (patch.status) {
+        const feedback = formatTaskStatusFeedback(
+          locale,
+          patch.status,
+          previous,
+          task,
+        );
+        if (feedback) {
+          toast.success(feedback.message, {
+            id: "task-status",
+            description: feedback.nextOccurrence,
+            duration: feedback.nextOccurrence ? 4000 : 2500,
+          });
+        }
+      }
+      return task;
     },
     errorToast: "Couldn't update task.",
   });
+}
 
 export interface DeleteTaskResult {
   ok: true;

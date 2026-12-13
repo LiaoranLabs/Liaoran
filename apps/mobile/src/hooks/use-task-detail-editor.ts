@@ -13,11 +13,11 @@ import {
 import { Keyboard, type TextInputInstance } from "react-native";
 import type { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import type { ReplyRequest } from "../components/comments-list";
-import { buildStatusPatch } from "../components/status-picker-sheet.helpers";
 import { useAgents, useRunAgent } from "../lib/use-agents";
 import { useComments, useCreateComment } from "../lib/use-comments";
 import { useSpaceLocalFirstClient } from "../lib/local-first";
 import { createCommentDraft } from "../lib/comment-draft";
+import { useTaskStatusChange } from "./use-task-status-change";
 
 export const DESCRIPTION_INPUT_MIN_HEIGHT = 72;
 const CHECKBOX_FLUSH_DELAY_MS = 2000;
@@ -33,6 +33,7 @@ export function useTaskDetailEditor(
 ) {
   const localFirstClient = useSpaceLocalFirstClient();
   const { data: task, isLoading, isDeleted } = useTask(taskId);
+  const { notice: statusNotice, updateStatus } = useTaskStatusChange();
   const [agentActionOpen, setAgentActionOpen] = useState(false);
   const [dueSheetOpen, setDueSheetOpen] = useState(false);
   const { data: ownerAgents = [] } = useAgents();
@@ -202,7 +203,7 @@ export function useTaskDetailEditor(
   }
 
   function handleStatusSelect(next: Task["status"]) {
-    if (task) patch(buildStatusPatch(task, next));
+    if (task) void updateStatus(task.id, next);
   }
 
   useImperativeHandle(ref, () => ({ save: saveDrafts }));
@@ -235,6 +236,7 @@ export function useTaskDetailEditor(
     descriptionRef,
     scrollRef,
     statusSheetOpen,
+    statusNotice,
     setStatusSheetOpen,
     descriptionSelection,
     setDescriptionSelection,

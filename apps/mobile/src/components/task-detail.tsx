@@ -4,6 +4,8 @@ import {
   useTaskDetailEditor,
   type TaskDetailHandle,
 } from "../hooks/use-task-detail-editor";
+import { useTaskFieldAnimation } from "../hooks/use-task-field-animation";
+import { TaskFieldHighlight } from "./task-field-highlight";
 import {
   formatDueDate,
   type Locale,
@@ -19,6 +21,7 @@ import { ChevronDown, Pencil } from "lucide-react-native";
 import { useCallback, useState, type ReactNode, type Ref } from "react";
 import {
   ActivityIndicator,
+  Animated,
   Keyboard,
   Platform,
   Pressable,
@@ -59,6 +62,7 @@ import {
 } from "./task-attachments-section";
 import { TaskMetaRows } from "./task-meta-rows";
 import { TaskSourceSyncButton } from "./task-source-sync-button";
+import { TaskStatusNotice } from "./task-status-notice";
 import { Icon as UiIcon } from "./ui/icon";
 import { BottomSheet } from "./bottom-sheet";
 import { useI18n } from "../lib/i18n";
@@ -283,6 +287,7 @@ function TaskDetailContent({
     setStatusSheetOpen,
     setTitleDraft,
     statusSheetOpen,
+    statusNotice,
     taskComments,
     titleDraft,
     patch,
@@ -311,6 +316,7 @@ function TaskDetailContent({
   const variantDisplay = getVariantDisplay(variant);
   const VariantIcon = variantDisplay.icon;
   const suffix = buildSuffix(task, variant, locale);
+  const statusAnimation = useTaskFieldAnimation(`${task.status}${suffix}`);
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={["top", "bottom"]}>
@@ -375,7 +381,14 @@ function TaskDetailContent({
             className={variantDisplay.textClassName}
             size={22}
           />
-          <View className="ml-2 min-w-0 flex-1 flex-row items-center">
+          <Animated.View
+            className="ml-2 min-w-0 flex-1 flex-row items-center"
+            style={statusAnimation.motionStyle}
+          >
+            <TaskFieldHighlight
+              animation={statusAnimation}
+              haloClassName={variantDisplay.haloClassName}
+            />
             <Text
               className={`${variantDisplay.textClassName} min-w-0 shrink text-base font-semibold`}
               numberOfLines={1}
@@ -390,7 +403,7 @@ function TaskDetailContent({
                 {suffix}
               </Text>
             ) : null}
-          </View>
+          </Animated.View>
           <UiIcon
             as={ChevronDown}
             className="ml-3 text-muted-foreground"
@@ -492,6 +505,7 @@ function TaskDetailContent({
         onSelect={handleStatusSelect}
         onClose={() => setStatusSheetOpen(false)}
       />
+      <TaskStatusNotice notice={statusNotice} />
     </SafeAreaView>
   );
 }

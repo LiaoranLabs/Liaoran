@@ -1,6 +1,6 @@
 import { LiaoranIcon } from "@/components/logo-mark";
 import type { Task, TaskStatus } from "@liaoran/shared";
-import { formatRecurrenceLabel } from "@liaoran/shared";
+import { buildTaskUpdatePatch, formatRecurrenceLabel } from "@liaoran/shared";
 import { listAgentRunPill } from "@liaoran/shared/agent/run-indicator";
 import {
   RUN_INDICATOR_TONE_CLASSES,
@@ -24,7 +24,7 @@ import {
   Trash2,
   UserRound,
 } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { EnergyChip, PriorityChip } from "@/lib/task-meta";
 import { useActiveAgentTaskIds, useAgents } from "@/hooks/use-agents";
 import { useAckAgentReview } from "@/hooks/use-agent-review";
@@ -32,6 +32,7 @@ import { useProjects } from "@/hooks/use-projects";
 import { useSections } from "@/hooks/use-sections";
 import { useCurrentSpace } from "@/hooks/use-spaces";
 import { useTaskOwnerLabel } from "@/hooks/use-task-owners";
+import { useTaskFieldAnimation } from "@/hooks/use-task-field-animation";
 import { useDeleteTask, useUpdateTask } from "@/hooks/use-tasks";
 import { resolveChipHex } from "@/lib/chip-color";
 import { taskAttentionMarker } from "@/lib/diagnostics";
@@ -97,6 +98,13 @@ export function TaskItem({
   const { t, locale } = useI18n();
   const update = useUpdateTask();
   const del = useDeleteTask();
+  const [occurrenceCompleted, setOccurrenceCompleted] = useState(false);
+
+  useEffect(() => {
+    if (!occurrenceCompleted) return;
+    const timer = setTimeout(() => setOccurrenceCompleted(false), 1400);
+    return () => clearTimeout(timer);
+  }, [occurrenceCompleted]);
 
   const setPatch = useTaskOverridesStore((s) => s.setPatch);
   const setDeleted = useTaskOverridesStore((s) => s.setDeleted);
@@ -108,11 +116,20 @@ export function TaskItem({
     : task;
 
   const optimisticPatch = (patch: Partial<Task>) => {
-    setPatch(task.id, patch);
+    if (patch.status) setOccurrenceCompleted(false);
+    setPatch(task.id, buildTaskUpdatePatch(task, patch));
     const settle = () => clearOverride(task.id);
     update.mutate(
       { taskId: task.id, ...patch },
-      { onSuccess: settle, onError: settle },
+      {
+        onSuccess: (saved) => {
+          settle();
+          if (patch.status === "done" && saved.status === "next") {
+            setOccurrenceCompleted(true);
+          }
+        },
+        onError: settle,
+      },
     );
   };
 
@@ -131,6 +148,11 @@ export function TaskItem({
   const statusLabel = t(TASK_STATUS_LABEL_KEYS[status]);
   const statusTone = TASK_STATUS_CHIP_TONE[status];
   const isDone = status === "done";
+  const showCompleted = isDone || occurrenceCompleted;
+  const completionRef = useTaskFieldAnimation<HTMLButtonElement>(
+    showCompleted ? "done" : "open",
+    { enabled: showCompleted, color: "var(--complete-action)" },
+  );
   const isArchived = status === "archived";
   const { data: projects = [] } = useProjects(true);
   const { data: sections = [] } = useSections(task.projectId ?? null, {
@@ -160,6 +182,10 @@ export function TaskItem({
     : null;
   const displayDate = task.dueDate ?? null;
   const dueLabel = formatDueDate(displayDate, { locale, schedule: task });
+  const statusRef = useTaskFieldAnimation<HTMLButtonElement>(status, {
+    color: "currentColor",
+  });
+  const dueDateRef = useTaskFieldAnimation<HTMLSpanElement>(dueLabel);
 
   const dueTone =
     isDone || isArchived ? "text-muted-foreground" : dueDateTone(displayDate);
@@ -231,7 +257,9 @@ export function TaskItem({
       )}
     >
       <button
+        ref={completionRef}
         type="button"
+        disabled={update.isPending || occurrenceCompleted}
         onClick={(e) => {
           stop(e);
           optimisticPatch(
@@ -239,21 +267,34 @@ export function TaskItem({
           );
         }}
         className={cn(
-          "group flex size-5 shrink-0 items-center justify-center rounded border transition-colors",
-          isDone
+          "group flex size-5 shrink-0 items-center justify-center rounded border transition motion-safe:active:scale-90",
+          showCompleted
             ? "border-complete-action bg-complete-action hover:bg-complete-action-hover"
             : "border-muted-foreground/40 hover:border-primary",
         )}
-        title={isDone ? t("task.markUndone") : t("task.markDone")}
+        aria-label={
+          occurrenceCompleted
+            ? t("task.statusFeedback.occurrenceCompleted")
+            : isDone
+              ? t("task.markUndone")
+              : t("task.markDone")
+        }
+        title={
+          occurrenceCompleted
+            ? t("task.statusFeedback.occurrenceCompleted")
+            : isDone
+              ? t("task.markUndone")
+              : t("task.markDone")
+        }
       >
         <Check
           className={cn(
             "size-3 transition-opacity",
-            isDone
+            showCompleted
               ? "text-complete-action-foreground opacity-100"
               : "text-primary opacity-0 group-hover:opacity-100",
           )}
-          strokeWidth={isDone ? 3 : 2}
+          strokeWidth={showCompleted ? 3 : 2}
         />
       </button>
       <div className="flex-1 min-w-0 text-left">
@@ -262,7 +303,9 @@ export function TaskItem({
             <DropdownMenuTrigger
               render={
                 <button
+                  ref={statusRef}
                   type="button"
+                  disabled={update.isPending || occurrenceCompleted}
                   onClick={stop}
                   onPointerDown={stop}
                   aria-label={statusLabel}
@@ -301,8 +344,9 @@ export function TaskItem({
           >
             {dueLabel && (
               <span
+                ref={dueDateRef}
                 className={cn(
-                  "inline-flex items-center gap-1 leading-none",
+                  "inline-flex items-center gap-1 rounded-sm leading-none",
                   dueTone,
                 )}
               >

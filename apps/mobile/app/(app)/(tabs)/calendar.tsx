@@ -47,7 +47,9 @@ import { taskSwipeHandlers } from "../../../src/components/task-list-common";
 import { Icon as UiIcon } from "../../../src/components/ui/icon";
 import { TaskListSectionHeader } from "../../../src/components/task-list-section-header";
 import { TaskRow } from "../../../src/components/task-row";
+import { TaskStatusNotice } from "../../../src/components/task-status-notice";
 import { UndoToast } from "../../../src/components/undo-toast";
+import { useTaskStatusChange } from "../../../src/hooks/use-task-status-change";
 import {
   addDays,
   groupTasksByDay,
@@ -149,6 +151,7 @@ function calendarReorderWrite(
 
 export default function Calendar() {
   const { t } = useI18n();
+  const { notice, updateStatus } = useTaskStatusChange();
   const snapshot = useSpaceSnapshot();
   const currentUserId =
     snapshot.space?.kind === "organization"
@@ -300,10 +303,10 @@ export default function Calendar() {
           !matchesStatus({ ...item, status: "archived" }, filters.statuses)
         }
         animateDeleteExit
-        {...taskSwipeHandlers(item, queue)}
+        {...taskSwipeHandlers(item, queue, updateStatus)}
       />
     ),
-    [filters.statuses, queue],
+    [filters.statuses, queue, updateStatus],
   );
   const renderTaskItem = useCallback<ListRenderItem<Task>>(
     ({ item }) => renderTaskRow(item),
@@ -434,6 +437,7 @@ export default function Calendar() {
         />
       )}
 
+      <TaskStatusNotice notice={notice} />
       {pendingId && (
         <UndoToast message={t("mobile.undo.taskDeleted")} onUndo={undo} />
       )}

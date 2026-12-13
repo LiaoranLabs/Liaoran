@@ -38,6 +38,7 @@ import {
 } from "lucide-react-native";
 import { useMemo, useState, type ReactNode } from "react";
 import {
+  Animated,
   FlatList,
   Keyboard,
   Pressable,
@@ -45,6 +46,8 @@ import {
   Text,
   View,
 } from "react-native";
+import { useTaskFieldAnimation } from "../hooks/use-task-field-animation";
+import { TaskFieldHighlight } from "./task-field-highlight";
 import {
   findSecretaryAgent,
   getAgentDisplayName,
@@ -184,6 +187,7 @@ interface MetaChipProps {
 
   textClassName?: string;
   tokenClasses?: TokenClassNames;
+  highlight?: ReactNode;
   trailing?: ReactNode;
   onPress: () => void;
   onClear?: () => void;
@@ -223,6 +227,7 @@ function MetaChip({
   tone,
   textClassName,
   tokenClasses,
+  highlight,
   trailing,
   onPress,
   onClear,
@@ -240,6 +245,7 @@ function MetaChip({
         placeholder ? "bg-transparent" : "bg-card",
       )}
     >
+      {highlight}
       <UiIcon as={icon} className={textClass} color={iconColor} size={18} />
       <Text
         className={cn("shrink text-sm", textClass)}
@@ -393,6 +399,7 @@ export function TaskMetaRows({
     ? runNow.label
     : (formatTaskAutomationSchedule({ ...schedule, dueDate }, t) ??
       duePlaceholder ?? t("mobile.meta.addDue"));
+  const dueChipAnimation = useTaskFieldAnimation(dueChipLabel);
   const recurrenceLabel =
     dueDate != null && supportsRecurrence && recurrence
       ? formatRecurrenceLabel(recurrence, t)
@@ -502,28 +509,31 @@ export function TaskMetaRows({
     </>
   );
   const dueChipNode = (
-    <MetaChip
-      icon={Calendar}
-      label={dueChipLabel}
-      placeholder={!hasSchedule}
-      onPress={() => setDateOpen(true)}
-      trailing={
-        recurrenceLabel ? (
-          <View className="ml-0.5 flex-row items-center gap-1">
-            <View className="h-4 w-px bg-border" />
-            <UiIcon
-              as={RotateCw}
-              className="text-recurrence-foreground"
-              size={18}
-            />
-            <Text className="text-recurrence-foreground text-sm">
-              {recurrenceLabel}
-            </Text>
-          </View>
-        ) : undefined
-      }
-      onClear={hasSchedule ? clearDueDate : undefined}
-    />
+    <Animated.View style={dueChipAnimation.motionStyle}>
+      <MetaChip
+        icon={Calendar}
+        label={dueChipLabel}
+        highlight={<TaskFieldHighlight animation={dueChipAnimation} />}
+        placeholder={!hasSchedule}
+        onPress={() => setDateOpen(true)}
+        trailing={
+          recurrenceLabel ? (
+            <View className="ml-0.5 flex-row items-center gap-1">
+              <View className="h-4 w-px bg-border" />
+              <UiIcon
+                as={RotateCw}
+                className="text-recurrence-foreground"
+                size={18}
+              />
+              <Text className="text-recurrence-foreground text-sm">
+                {recurrenceLabel}
+              </Text>
+            </View>
+          ) : undefined
+        }
+        onClear={hasSchedule ? clearDueDate : undefined}
+      />
+    </Animated.View>
   );
   const projectChipNode = (
     <MetaChip

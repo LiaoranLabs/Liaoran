@@ -144,3 +144,16 @@ export const TASK_STATUS_CLASSES = {
     border: "border-status-archived-border",
   },
 } as const satisfies Record<TaskStatus | "scheduled", TokenClassNames>;
+
+export const TASK_STATUS_HALO_CLASSES = {
+  inbox: "border-status-inbox-solid",
+  next: "border-status-next-solid",
+  scheduled: "border-status-scheduled-solid",
+  waiting: "border-status-waiting-solid",
+  in_progress: "border-status-in-progress-solid",
+  blocked: "border-status-blocked-solid",
+  someday: "border-status-someday-solid",
+  reference: "border-status-reference-solid",
+  done: "border-status-done-solid",
+  archived: "border-status-archived-solid",
+} as const satisfies Record<TaskStatus | "scheduled", string>;

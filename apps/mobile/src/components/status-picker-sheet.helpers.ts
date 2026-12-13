@@ -13,14 +13,16 @@ import {
   type LucideIcon,
 } from "lucide-react-native";
 import type { TranslationKey } from "../locales";
-import { TASK_STATUS_CLASSES } from "../styles/themes/classes";
-
-export { buildTaskStatusPatch as buildStatusPatch } from "@liaoran/shared/util/task-status-patch";
+import {
+  TASK_STATUS_CLASSES,
+  TASK_STATUS_HALO_CLASSES,
+} from "../styles/themes/classes";
 
 interface VariantDisplay {
   labelKey: TranslationKey;
   icon: LucideIcon;
   textClassName: string;
+  haloClassName: string;
 }
 
 const VARIANT_LABEL_KEYS: Record<TaskPillVariant, TranslationKey> = {
@@ -65,9 +67,11 @@ const VARIANT_STATUS_CLASS: Record<TaskPillVariant, StatusClassKey> = {
 };
 
 export function getVariantDisplay(variant: TaskPillVariant): VariantDisplay {
+  const status = VARIANT_STATUS_CLASS[variant];
   return {
     labelKey: VARIANT_LABEL_KEYS[variant],
     icon: VARIANT_ICON[variant],
-    textClassName: TASK_STATUS_CLASSES[VARIANT_STATUS_CLASS[variant]].text,
+    textClassName: TASK_STATUS_CLASSES[status].text,
+    haloClassName: TASK_STATUS_HALO_CLASSES[status],
   };
 }

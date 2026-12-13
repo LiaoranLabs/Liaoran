@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/select";
 
 import { useI18n } from "@/lib/i18n";
+import { useTaskFieldAnimation } from "@/hooks/use-task-field-animation";
 import type { TranslationKey } from "@/locales/schema";
 import { NONE } from "./meta-field.helpers";
 
@@ -162,6 +163,7 @@ export function DateField({
   const pendingCommitRef = useRef(false);
   const openRef = useRef(defaultOpen);
   const display = formatTaskAutomationSchedule(schedule, t);
+  const dateRef = useTaskFieldAnimation<HTMLSpanElement>(display);
   const recurrenceLabel = recurrence
     ? formatRecurrenceLabel(recurrence, t)
     : null;
@@ -223,7 +225,7 @@ export function DateField({
             className={`flex min-w-0 items-center gap-1.5 ${display ? "text-foreground" : "text-muted-foreground"}`}
           >
             <Calendar className="size-3.5 shrink-0" />
-            <span className="min-w-0 truncate">
+            <span ref={dateRef} className="min-w-0 truncate rounded-sm">
               {display ?? `${t("task.detail.scheduleFor")}…`}
             </span>
           </span>

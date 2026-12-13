@@ -1104,6 +1104,10 @@ export const en: TranslationDictionary = {
   "task.status.archived": "Archived",
   "task.statusMenu.done": "Done",
   "task.statusMenu.archived": "Archive",
+  "task.statusFeedback.changed": "Status updated · {status}",
+  "task.statusFeedback.occurrenceCompleted": "This occurrence is complete",
+  "task.statusFeedback.nextOccurrence": "Next · {date}",
+  "task.statusFeedback.failed": "Couldn't update task status",
 
   "task.priority.low": "Low",
   "task.priority.medium": "Medium",
