@@ -224,7 +224,8 @@ export function TaskItem({
   return (
     <div
       ref={rowRef}
-      role="button"
+      role="group"
+      aria-label={task.title}
       tabIndex={0}
       onClick={() => openTaskDetail(task.id)}
       onKeyDown={(e) => {
