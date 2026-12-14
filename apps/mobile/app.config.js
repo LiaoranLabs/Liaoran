@@ -28,6 +28,11 @@ module.exports = {
     },
     android: {
       package: "com.liaoran.app",
+      blockedPermissions: [
+        "com.google.android.gms.permission.AD_ID",
+        "android.permission.ACCESS_ADSERVICES_AD_ID",
+        "android.permission.ACCESS_ADSERVICES_ATTRIBUTION",
+      ],
       ...(firebase.android ? { googleServicesFile: firebase.android } : {}),
       softwareKeyboardLayoutMode: "resize",
       adaptiveIcon: {

@@ -12,6 +12,7 @@
 /apps/*
 !/apps/mobile
 /apps/mobile/*
+!/apps/mobile/.gitignore
 !/apps/mobile/app
 !/apps/mobile/assets
 !/apps/mobile/modules
