@@ -28,8 +28,6 @@ export interface ToolDeps {
 
   taskId?: string;
 
-  recurringTaskScopeId?: string;
-
   agentTaskKind?: string;
 
   requireExplicitTaskId?: boolean;

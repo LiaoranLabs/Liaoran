@@ -9,11 +9,6 @@ import { SCHEDULED_RUN_FINISH_TOOL } from "../../agent/scheduled-automation";
 import { typeboxSchema } from "./schema";
 import { postAgentComment } from "../agent-comment";
 import { deriveStableEntityId } from "../stable-entity-id";
-import * as taskService from "../../services/task";
-import {
-  isOutsideRecurringTaskScope,
-  RECURRING_TASK_SCOPE_ERROR,
-} from "./recurring-task-scope";
 import type { ToolDeps } from "./types";
 
 const Parameters = Type.Object({
@@ -61,13 +56,6 @@ export function createTaskCommentTool(deps: ToolDeps) {
           `Do not comment on the recurring control task. Put a genuinely useful result on its relevant target task, or call ${SCHEDULED_RUN_FINISH_TOOL} when there is nothing to report.`,
         );
       }
-      if (deps.recurringTaskScopeId && taskId !== deps.recurringTaskScopeId) {
-        const task = await taskService.getTask(deps.db, taskId);
-        if (isOutsideRecurringTaskScope(deps, taskId, task?.recurrence)) {
-          return toolErr("recurring_task_scope", RECURRING_TASK_SCOPE_ERROR);
-        }
-      }
-
       const commentId = await deriveStableEntityId(
         "agent-comment",
         deps.agentTaskId,

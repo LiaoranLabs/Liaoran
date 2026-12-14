@@ -6,10 +6,6 @@ import {
 import { Type } from "@sinclair/typebox";
 import { tool } from "ai";
 import { typeboxSchema } from "./schema";
-import {
-  isOutsideRecurringTaskScope,
-  RECURRING_TASK_SCOPE_ERROR,
-} from "./recurring-task-scope";
 import * as taskService from "../../services/task";
 import type { ToolDeps } from "./types";
 
@@ -34,13 +30,9 @@ export function createTaskAssignTool(deps: ToolDeps) {
       const task = (await taskService.getTask(deps.db, args.taskId)) as {
         projectId?: string | null;
         assigneeId?: string | null;
-        recurrence?: unknown;
       } | null;
       if (!task) {
         return toolErr("not_found", `Task ${args.taskId} not found.`);
-      }
-      if (isOutsideRecurringTaskScope(deps, args.taskId, task.recurrence)) {
-        return toolErr("recurring_task_scope", RECURRING_TASK_SCOPE_ERROR);
       }
       if (!task.projectId) {
         return toolErr(

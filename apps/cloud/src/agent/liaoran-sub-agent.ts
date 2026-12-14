@@ -46,8 +46,6 @@ export interface SubTaskInput {
   parentAgentTaskId: string;
   taskId: string | null;
 
-  recurringTaskScopeId?: string;
-
   blockedCommentTaskId?: string;
   aiMode?: AiMode;
   provider: string;
@@ -155,7 +153,6 @@ export class LiaoranSubAgent extends Think<Env> {
       agentName: null,
       agentTaskId: meta.parentAgentTaskId,
       taskId: meta.taskId ?? undefined,
-      recurringTaskScopeId: meta.recurringTaskScopeId,
       agentTaskKind: "sub-task",
       requireExplicitTaskId: meta.taskId == null,
       blockedCommentTaskId: meta.blockedCommentTaskId,
@@ -179,11 +176,6 @@ export class LiaoranSubAgent extends Think<Env> {
     const system = [
       "You are a sub-agent executing ONE focused subtask delegated by a coordinating agent.",
       "Do exactly what the brief asks using the available tools — no scope beyond it, no questions back (there is no user in this conversation; make reasonable calls and note them).",
-      ...(meta.recurringTaskScopeId
-        ? [
-            `Do not act on any recurring task other than ${meta.recurringTaskScopeId}.`,
-          ]
-        : []),
       "Finish with a concise result the coordinating agent can use verbatim: what you did, ids you touched, anything it must know.",
       ...(meta.responseLanguage
         ? [`Respond in ${meta.responseLanguage}.`]

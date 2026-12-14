@@ -111,16 +111,25 @@ describe("task_assign execution dispatch", () => {
     expect(runtime.startTask).not.toHaveBeenCalled();
   });
 
-  it("preserves recurring task scope restrictions", async () => {
+  it("dispatches another recurring task from a recurring task's run", async () => {
     const f = await fixture();
-    const target = { ...f.deps, recurringTaskScopeId: "other-recurring-task" };
+    const source = await createTask(f.db, {
+      title: "Daily coordinator", assigneeId: f.agentId, projectId: "project",
+      recurrence: { rule: "daily", strategy: "fluid" },
+    });
     const recurring = await createTask(f.db, {
       title: "Other schedule", assigneeId: f.agentId, projectId: "project",
       recurrence: { rule: "daily", strategy: "fluid" },
     });
-    const result = await createTaskAssignTool(target).execute!({ taskId: recurring.id }, { toolCallId: "scope", messages: [] });
-    expect(result).toMatchObject({ ok: false, error: { code: "recurring_task_scope" } });
-    expect(await f.runs()).toEqual([]);
+    const result = await createTaskAssignTool({ ...f.deps, taskId: source.id }).execute!({ taskId: recurring.id }, { toolCallId: "recurring-dispatch", messages: [] });
+    expect(result).toMatchObject({ ok: true, data: { taskId: recurring.id } });
+    const runs = await f.runs();
+    expect(runs).toHaveLength(1);
+    expect(runs[0]).toMatchObject({ taskId: recurring.id });
+    expect(runtime.startTask).toHaveBeenCalledOnce();
+    expect(runtime.startTask).toHaveBeenCalledWith(expect.objectContaining({
+      taskId: recurring.id,
+    }));
   });
 
   it("dispatches a task with unfinished subtasks", async () => {

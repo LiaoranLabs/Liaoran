@@ -16,10 +16,6 @@ import { assertCanCreateTask } from "../billing/plan-features";
 import { deriveStableEntityId } from "../stable-entity-id";
 import { DUE_DATE_INPUT_DESCRIPTION } from "./due-date-input";
 import { parseRecurrenceInput, RecurrenceInput } from "./recurrence-input";
-import {
-  isOutsideRecurringTaskScope,
-  RECURRING_TASK_SCOPE_ERROR,
-} from "./recurring-task-scope";
 import { typeboxSchema } from "./schema";
 import type { ToolDeps } from "./types";
 
@@ -80,9 +76,6 @@ export function createTaskCreateTool(deps: ToolDeps) {
       });
       let recurrence: TaskRecurrence | null = null;
       if (args.recurrence) {
-        if (deps.recurringTaskScopeId) {
-          return toolErr("recurring_task_scope", RECURRING_TASK_SCOPE_ERROR);
-        }
         const parsed = parseRecurrenceInput(args.recurrence);
         if (!parsed.ok) return toolErr("invalid_recurrence", parsed.error);
         recurrence = parsed.recurrence;
@@ -94,15 +87,8 @@ export function createTaskCreateTool(deps: ToolDeps) {
             .catch(() => null)) as {
             projectId?: string | null;
             timezone?: string | null;
-            recurrence?: unknown;
           } | null)
         : null;
-      if (
-        parentTaskId &&
-        isOutsideRecurringTaskScope(deps, parentTaskId, parent?.recurrence)
-      ) {
-        return toolErr("recurring_task_scope", RECURRING_TASK_SCOPE_ERROR);
-      }
       const projectId = parent?.projectId ?? deps.projectId ?? null;
       const schedule = parseTaskScheduleInput(
         args,

@@ -804,9 +804,6 @@ export class LiaoranTaskAgent extends Think<Env> {
       agentName: agent?.name ?? null,
       agentTaskId: meta.agentTaskId,
       taskId: meta.taskId ?? undefined,
-      recurringTaskScopeId: this.turnRecurringTask
-        ? (meta.taskId ?? undefined)
-        : undefined,
       agentTaskKind: meta.kind,
       requireExplicitTaskId: meta.taskId == null,
       blockedCommentTaskId: this.blockedCommentTaskIdFor(meta),
@@ -1020,7 +1017,6 @@ export class LiaoranTaskAgent extends Think<Env> {
             agentId: meta.agentId,
             parentAgentTaskId: meta.agentTaskId,
             taskId: meta.taskId,
-            recurringTaskScopeId: deps.recurringTaskScopeId,
             blockedCommentTaskId: this.blockedCommentTaskIdFor(meta),
             aiMode: meta.aiMode,
             provider: meta.provider,
@@ -1069,7 +1065,6 @@ export class LiaoranTaskAgent extends Think<Env> {
         personaPrompt: agent?.botConfig?.systemPrompt,
         scheduledAutomation: this.turnScheduledAutomation,
         quietScheduledAutomation: this.turnQuietScheduledAutomation,
-        recurringTaskScopeId: deps.recurringTaskScopeId,
         responseLanguage,
         context: ctx.system,
         workspacePrimer,

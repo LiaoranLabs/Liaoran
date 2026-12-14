@@ -11,10 +11,8 @@ import { provisionTestUser } from "./user-fixture";
 function makeDeps(
   db: TenantDb,
   taskId: string,
-  extra: Partial<ToolDeps> = {},
 ): ToolDeps {
   return {
-    ...extra,
     db,
     agentId: crypto.randomUUID(),
     agentTaskId: crypto.randomUUID(),
@@ -30,9 +28,8 @@ async function run(
   db: TenantDb,
   taskId: string,
   args: Record<string, unknown>,
-  extra: Partial<ToolDeps> = {},
 ): Promise<unknown> {
-  const tool = createTaskUpdateTool(makeDeps(db, taskId, extra));
+  const tool = createTaskUpdateTool(makeDeps(db, taskId));
   // execute only reads `args`; the ToolExecutionOptions arg is unused.
   return (tool.execute as (a: unknown, o: unknown) => Promise<unknown>)(
     args,
@@ -129,8 +126,13 @@ describe("task_update recurrence guard", () => {
     expect(after.recurrence?.rule).toBe("weekly");
   });
 
-  it("refuses to make another task recurring during a recurring task's run", async () => {
+  it("can make another task recurring during a recurring task's run", async () => {
     const { db } = await provisionTestUser();
+    const source = await taskService.createTask(db, {
+      title: "daily coordinator",
+      status: "next",
+      recurrence: { rule: "daily", strategy: "fluid" },
+    });
     const task = await taskService.createTask(db, {
       title: "one-off",
       status: "next",
@@ -138,18 +140,20 @@ describe("task_update recurrence guard", () => {
 
     const result = await run(
       db,
-      task.id,
-      { recurrence: { rule: "weekly" } },
-      { recurringTaskScopeId: crypto.randomUUID() },
+      source.id,
+      { taskId: task.id, recurrence: { rule: "weekly" } },
     );
 
     expect(result).toMatchObject({
-      ok: false,
-      error: { code: "recurring_task_scope" },
+      ok: true,
+      data: { task: { id: task.id } },
     });
     const after = (await taskService.getTask(db, task.id)) as {
       recurrence: unknown;
     };
-    expect(after.recurrence).toBeNull();
+    expect(after.recurrence).toMatchObject({ rule: "weekly" });
+    expect(await taskService.getTask(db, source.id)).toMatchObject({
+      recurrence: { rule: "daily" },
+    });
   });
 });

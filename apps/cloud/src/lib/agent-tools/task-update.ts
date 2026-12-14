@@ -15,10 +15,6 @@ import { tool } from "ai";
 import { typeboxSchema } from "./schema";
 import { DUE_DATE_INPUT_DESCRIPTION } from "./due-date-input";
 import { RecurrenceInput, parseRecurrenceInput } from "./recurrence-input";
-import {
-  isOutsideRecurringTaskScope,
-  RECURRING_TASK_SCOPE_ERROR,
-} from "./recurring-task-scope";
 import * as agentService from "../../services/agent";
 import * as notificationService from "../../services/notification";
 import * as taskService from "../../services/task";
@@ -218,16 +214,6 @@ export function createTaskUpdateTool(deps: ToolDeps) {
       if (!existing) {
         return toolErr("not_found", `Task ${taskId} not found.`);
       }
-      if (
-        isOutsideRecurringTaskScope(
-          deps,
-          taskId,
-          existing.recurrence ?? args.recurrence,
-        )
-      ) {
-        return toolErr("recurring_task_scope", RECURRING_TASK_SCOPE_ERROR);
-      }
-
       const patch: Parameters<typeof taskService.updateTask>[2] = {};
       if (args.status !== undefined) patch.status = args.status;
       if (args.description !== undefined) patch.description = args.description;

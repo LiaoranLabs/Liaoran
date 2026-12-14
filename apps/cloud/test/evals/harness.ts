@@ -284,7 +284,6 @@ export async function runEvalCase(
     agentName: agent.name,
     agentTaskId: agentTask.id,
     taskId,
-    recurringTaskScopeId: recurring && taskId ? taskId : undefined,
     agentTaskKind: trigger.kind === "chat" ? "chat" : "task",
     requireExplicitTaskId: taskId == null,
     broadcast: async () => {},
@@ -330,7 +329,6 @@ export async function runEvalCase(
     personaPrompt: agent.botConfig?.systemPrompt,
     scheduledAutomation: scheduled && !quiet,
     quietScheduledAutomation: quiet,
-    recurringTaskScopeId: deps.recurringTaskScopeId,
     responseLanguage,
     context: buildProjectMemoryContext(task?.projectId ? "" : null),
     workspacePrimer: buildWorkspacePrimer({

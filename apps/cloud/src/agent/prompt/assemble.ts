@@ -81,22 +81,18 @@ export function assembleSystemPrompt(input: {
   personaPrompt?: string;
   scheduledAutomation: boolean;
   quietScheduledAutomation: boolean;
-  recurringTaskScopeId?: string;
   responseLanguage: string;
   context: string;
   workspacePrimer: string;
   runtimeContext: string;
 }): string {
-  const scheduledSystem = withScheduledAutomationContract(
+  const baseSystem = withScheduledAutomationContract(
     buildCoreSystemPrompt(input.personaPrompt),
     {
       scheduledAutomation: input.scheduledAutomation,
       quietScheduledAutomation: input.quietScheduledAutomation,
     },
   );
-  const baseSystem = input.recurringTaskScopeId
-    ? `${scheduledSystem}\n\nRECURRING TASK SCOPE: This run is exclusively for task ${input.recurringTaskScopeId}. Do not execute, update, complete, assign, comment on, attach files to, or otherwise act on any other recurring task.`
-    : scheduledSystem;
   return buildAgentSystemPrompt({
     baseSystem,
     workspacePrimer: [input.context, input.workspacePrimer]
