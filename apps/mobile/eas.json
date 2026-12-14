@@ -31,6 +31,7 @@
         "distribution": "store"
       },
       "env": {
+        "FIREBASE_ANALYTICS_ENABLED": "true",
         "LIAORAN_CLOUD_URL": "https://liaoran.com"
       }
     },

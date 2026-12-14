@@ -75,6 +75,43 @@ build or device runtime.
 The shared reorder-list export uses the library's legacy gesture builder type
 for compatibility with Gesture Handler 3.
 
+## Google Analytics 4
+
+Link the Firebase project to the GA4 property used by both websites for a
+single set of reports. Each build only collects data when its configuration
+is present.
+
+| Build | Configuration |
+| --- | --- |
+| Mobile web | Set `EXPO_PUBLIC_GA_MEASUREMENT_ID` to the web stream's `G-…` ID before exporting. The desktop site uses `VITE_GA_MEASUREMENT_ID` in `apps/web`. |
+| Android | Put `google-services.json` next to `app.config.js` or set the file variable `GOOGLE_SERVICES_JSON`. |
+| iOS | Put `GoogleService-Info.plist` next to `app.config.js` or set the file variable `GOOGLE_SERVICES_PLIST`. |
+
+Register each native app with its own Firebase app stream for `com.liaoran.app`.
+The EAS `production` and `production-apk` profiles set
+`FIREBASE_ANALYTICS_ENABLED=true`. For builds outside EAS, set this variable
+before prebuilding and compiling the release. Rebuild after changing Firebase
+settings. An OTA update cannot add the SDK.
+
+Git ignores the two client files. The [EAS archive rules](../../.easignore)
+include them when building from this checkout. For builds from a clean clone,
+use EAS file variables. These override the local files, so check any existing
+values before switching Firebase projects. Keep service account keys out of
+the build archive. For Android push notifications, verify that the
+[Expo FCM V1 credentials](https://docs.expo.dev/push-notifications/fcm-credentials/)
+match the project in `google-services.json`.
+
+Disable Enhanced Measurement on the GA4 web stream before enabling either site.
+The apps report `page_view` or `screen_view` on navigation using fixed page names
+and route templates. Automatic history tracking could duplicate those visits
+and send raw URLs. GA4 derives sessions and active users from its SDK events.
+Development builds and localhost browser sessions skip collection.
+
+Verify a configured release on a non-local host or device in GA4 Realtime.
+Open Inbox, then a task, then return to Inbox. Expect three visits with the
+middle one named `Task details`. The web location ends in `/tasks/:id`.
+Query strings, task titles and IDs should be absent from the page fields.
+
 ## Store release privacy and billing
 
 Apply the cloud migration chain through `0011_organizations`, then complete the

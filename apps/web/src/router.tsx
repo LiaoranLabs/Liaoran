@@ -1,3 +1,4 @@
+import { createGoogleAnalytics } from "@liaoran/shared/util/google-analytics";
 import { useAccessSession } from "@/lib/access-session";
 import { getPostAuthDestination, getRequestedPath } from "@/lib/auth-redirect";
 import { identifyPostHogUser } from "@/lib/posthog";
@@ -11,9 +12,24 @@ import {
   type ProtectedSession,
 } from "@/lib/session-context";
 import { bindOfflineSession, clearOfflineState } from "@/offline/runtime";
+import { useUiStore } from "@/stores/ui";
 import { useEffect, useState } from "react";
 import { useI18n } from "@/lib/i18n";
 import { Navigate, Outlet, useLocation } from "react-router";
+
+const trackPage = createGoogleAnalytics(
+  import.meta.env.PROD ? import.meta.env.VITE_GA_MEASUREMENT_ID : undefined,
+);
+
+export function TrackedOutlet({ tasks = false }: { tasks?: boolean }) {
+  const { pathname } = useLocation();
+  const taskId = useUiStore((state) => (tasks ? state.taskDetailId : null));
+  useEffect(() => {
+    if (/^\/settings\/*$/i.test(pathname)) return;
+    trackPage(taskId ? `/tasks/${taskId}` : pathname);
+  }, [pathname, taskId]);
+  return <Outlet />;
+}
 
 export function RouteFallback() {
   return (
@@ -96,7 +112,7 @@ function ProtectedRoute() {
     if (offlineFallback) {
       return (
         <ProtectedSessionProvider session={sessionFromCache(cachedSession)}>
-          <Outlet />
+          <TrackedOutlet tasks />
         </ProtectedSessionProvider>
       );
     }
@@ -128,7 +144,7 @@ function ProtectedRoute() {
 
   return (
     <ProtectedSessionProvider session={session}>
-      <Outlet />
+      <TrackedOutlet tasks />
     </ProtectedSessionProvider>
   );
 }
@@ -141,7 +157,7 @@ function GuestRoute() {
   if (session)
     return <Navigate to={getPostAuthDestination(location.state)} replace />;
 
-  return <Outlet />;
+  return <TrackedOutlet />;
 }
 
 export { ProtectedRoute, GuestRoute };

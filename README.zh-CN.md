@@ -87,7 +87,11 @@ Worker: http://localhost:8787
 
 构建独立移动应用时，将 `LIAORAN_CLOUD_URL` 设为自己的 API 源地址，将 `EAS_PROJECT_ID` 设为自己的 Expo 项目 ID。需要 Android 通知时，将 `GOOGLE_SERVICES_JSON` 设为自己的 Firebase 客户端配置文件路径。把客户端 API 密钥限制在应用使用的 API 范围内，并在 Git 之外保管服务账户密钥和应用商店签名凭据。
 
-同时配置 `VITE_POSTHOG_KEY` 和 `VITE_POSTHOG_HOST` 后启用 Web 分析。将 `apps/web/.env.example` 复制到 Git 忽略的本地环境变量文件，再填写自己的 PostHog 项目配置。Vite 会把这些值传给浏览器，因此请使用公开的项目令牌。
+要使用 Google Analytics 4 统计页面访问、会话和活跃用户，在 Web 构建时设置 `VITE_GA_MEASUREMENT_ID`，在移动 Web 导出时设置 `EXPO_PUBLIC_GA_MEASUREMENT_ID`。两端可以使用同一个网页数据流的 `G-…` 衡量 ID。请关闭该数据流的“增强型衡量”，避免自动采集原始网址或重复计算浏览器历史记录中的页面跳转。
+
+EAS 的 `production` 和 `production-apk` 构建已设置 `FIREBASE_ANALYTICS_ENABLED=true`。把 Android 的 `google-services.json` 和 iOS 的 `GoogleService-Info.plist` 放在 `apps/mobile/` 下即可。Git 忽略这两个文件，EAS 从本地构建时会将它们打包。CI 可通过 `GOOGLE_SERVICES_JSON` 和 `GOOGLE_SERVICES_PLIST` 文件变量指定路径。更换 Firebase 项目时，请核对 Expo 的 Android 推送凭据。详见[移动端配置和验证方法](apps/mobile/README.md#google-analytics-4)。
+
+PostHog 单独启用。将 `apps/web/.env.example` 复制到 Git 忽略的本地环境变量文件，填写 `VITE_POSTHOG_KEY` 和 `VITE_POSTHOG_HOST`。Vite 会把这些值传给浏览器，请只填写公开的客户端标识和项目令牌。
 
 ## 许可证
 

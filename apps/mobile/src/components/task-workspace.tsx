@@ -1,9 +1,10 @@
-import { useSegments } from "expo-router";
+import { usePathname, useSegments } from "expo-router";
 import { getAppTab } from "../auth/route-guard";
 import type { TranslationKey } from "@liaoran/shared";
 import { ListTodo, Settings, type LucideIcon } from "lucide-react-native";
 import {
   useCallback,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -23,6 +24,7 @@ import {
 } from "react-native-safe-area-context";
 import { useAndroidBack } from "../hooks/use-android-back";
 import { useSettingsPane } from "../hooks/use-settings-pane";
+import { trackPage } from "../lib/analytics";
 import { useI18n } from "../lib/i18n";
 import { SettingsMenuContext } from "../lib/settings-navigation";
 import { TaskWorkspaceContext } from "../lib/task-workspace";
@@ -35,6 +37,7 @@ const SPLIT_MIN_WIDTH = 600;
 export function TaskWorkspace({ children }: { children: ReactNode }) {
   const { width, fontScale } = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  const pathname = usePathname();
   const tab = getAppTab(useSegments());
   const [taskId, setTaskId] = useState<string | null>(null);
   const selectedTaskIdRef = useRef<string | null>(null);
@@ -49,6 +52,15 @@ export function TaskWorkspace({ children }: { children: ReactNode }) {
   const taskListVisible = tabsVisible && !settingsVisible;
   const split = tabsVisible && wide;
   const settingsOverlay = settingsVisible && !split && settingsPath !== null;
+
+  const screen = settingsVisible
+    ? settings.entries.at(-1)?.location.pathname ?? pathname
+    : taskListVisible && taskId
+      ? `/tasks/${taskId}`
+      : pathname;
+  useEffect(() => {
+    if (screen && screen !== "/") trackPage(screen);
+  }, [screen]);
 
   const closeTask = useCallback(() => {
     selectedTaskIdRef.current = null;

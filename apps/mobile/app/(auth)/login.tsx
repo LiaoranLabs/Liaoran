@@ -48,6 +48,7 @@ import {
 import { getSocialProviderButtonStyles } from "../../src/auth/social-provider-button-styles";
 import { SocialProviderLogo } from "../../src/auth/social-provider-logo";
 import { APP_VERSION } from "../../src/lib/app-version";
+import { trackPage } from "../../src/lib/analytics";
 import { useI18n } from "../../src/lib/i18n";
 import Logo from "../../../../logo.svg";
 import {
@@ -209,6 +210,7 @@ export default function Login() {
 
   useEffect(() => {
     if (webLoginRedirect) window.location.replace(webLoginRedirect);
+    else trackPage("/login");
   }, [webLoginRedirect]);
 
   function handleWebOAuthSignIn(provider: string) {

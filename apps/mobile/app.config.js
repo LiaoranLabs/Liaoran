@@ -1,11 +1,4 @@
-const path = require("path");
-const fs = require("fs");
-
-const googleServicesFile =
-  process.env.GOOGLE_SERVICES_JSON ??
-  (fs.existsSync(path.join(__dirname, "google-services.json"))
-    ? path.join(__dirname, "google-services.json")
-    : undefined);
+const firebase = require("./firebase-config");
 
 module.exports = {
   expo: {
@@ -14,10 +7,11 @@ module.exports = {
 
     version: require("../../package.json").version,
     orientation: "default",
-    icon: path.join(__dirname, "assets/icon.png"),
+    icon: "./assets/icon.png",
     userInterfaceStyle: "automatic",
     ios: {
       bundleIdentifier: "com.liaoran.app",
+      ...(firebase.analytics.ios ? { googleServicesFile: firebase.ios } : {}),
       supportsTablet: true,
       usesAppleSignIn: true,
 
@@ -34,23 +28,35 @@ module.exports = {
     },
     android: {
       package: "com.liaoran.app",
-      ...(googleServicesFile ? { googleServicesFile } : {}),
+      ...(firebase.android ? { googleServicesFile: firebase.android } : {}),
       softwareKeyboardLayoutMode: "resize",
       adaptiveIcon: {
-        foregroundImage: path.join(__dirname, "assets/adaptive-icon.png"),
+        foregroundImage: "./assets/adaptive-icon.png",
         backgroundColor: "#0f1011",
       },
     },
     web: {
       output: "single",
-      favicon: path.join(__dirname, "assets/favicon.png"),
+      favicon: "./assets/favicon.png",
     },
     plugins: [
+      ...(firebase.analytics.ios || firebase.analytics.android
+        ? ["./plugins/with-firebase"]
+        : []),
+      ...(firebase.analytics.ios
+        ? [
+            [
+              "@react-native-firebase/analytics",
+              { ios: { withoutAdIdSupport: true } },
+            ],
+            ["expo-build-properties", { ios: { useFrameworks: "dynamic" } }],
+          ]
+        : []),
       "expo-router",
       [
         "expo-splash-screen",
         {
-          image: path.join(__dirname, "assets/icon.png"),
+          image: "./assets/icon.png",
           imageWidth: 96,
           resizeMode: "contain",
           backgroundColor: "#ffffff",
@@ -75,6 +81,7 @@ module.exports = {
     scheme: "liaoran",
     extra: {
       cloudUrl: process.env.LIAORAN_CLOUD_URL ?? "http://localhost:8787",
+      firebaseAnalytics: firebase.analytics,
       eas: {
         projectId:
           process.env.EAS_PROJECT_ID ?? "88314abc-bd9b-4af4-b3d1-56fadddcea49",

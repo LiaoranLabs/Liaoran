@@ -118,10 +118,18 @@ when building a separate mobile app. For Android notifications, set
 Restrict the client key to the APIs your app uses. Keep service-account keys
 and store signing credentials outside Git.
 
-Web analytics are disabled unless both `VITE_POSTHOG_KEY` and
-`VITE_POSTHOG_HOST` are configured. Copy `apps/web/.env.example` to an ignored
-local environment file to configure your own PostHog project. Vite exposes these
-values to the browser, so use a public project token, never a personal API key.
+Google Analytics 4 is optional. To count page views, sessions and active users,
+set the web stream's `G-…` measurement ID in `VITE_GA_MEASUREMENT_ID` for the web
+build and `EXPO_PUBLIC_GA_MEASUREMENT_ID` for the mobile web export. Both can use
+the same stream. Disable Enhanced Measurement for that stream so Google does
+not capture raw routes or count browser history changes a second time. See
+[mobile analytics setup](apps/mobile/README.md#google-analytics-4) for the
+Firebase settings for iOS and Android and how to verify collection.
+
+PostHog works independently when both `VITE_POSTHOG_KEY` and `VITE_POSTHOG_HOST`
+are configured. Copy `apps/web/.env.example` to an ignored local environment
+file. Vite exposes these values to the browser, so use only public client IDs
+and project tokens.
 
 ## License
 

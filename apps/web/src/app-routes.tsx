@@ -1,6 +1,11 @@
 import { lazy, Suspense, useEffect } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router";
-import { GuestRoute, ProtectedRoute, RouteFallback } from "./router";
+import {
+  GuestRoute,
+  ProtectedRoute,
+  RouteFallback,
+  TrackedOutlet,
+} from "./router";
 import { DOWNLOAD_PATH } from "./lib/app-store-link";
 import { getMobileWebRedirectUrl } from "./lib/mobile-redirect";
 
@@ -51,8 +56,10 @@ export function AppRoutes() {
   return (
     <Suspense fallback={<RouteFallback />}>
       <Routes>
-        <Route path="/" element={<LandingPage />} />
-        <Route path={DOWNLOAD_PATH} element={<DownloadPage />} />
+        <Route element={<TrackedOutlet />}>
+          <Route path="/" element={<LandingPage />} />
+          <Route path={DOWNLOAD_PATH} element={<DownloadPage />} />
+        </Route>
         <Route element={<GuestRoute />}>
           <Route path="/login" element={<LoginPage />} />
         </Route>
