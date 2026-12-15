@@ -55,7 +55,7 @@
       },
     },
     "AI_CREDIT_RULES_JSON": {
-      "costMultiplier": 1.2,
+      "costMultiplier": 1.3,
       "minimumUsdPerRun": 0,
       "roundingDecimalPlaces": 6,
     },
