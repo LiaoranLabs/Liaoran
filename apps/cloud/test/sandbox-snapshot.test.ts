@@ -25,7 +25,10 @@ function envWith(
     Sandbox: {
       getByName: () => ({
         createBackup,
-        runState: async () => ((opts.running ?? true) ? "running" : "stopped"),
+        runtimeStatus: async () => ({
+          status: (opts.running ?? true) ? "running" : "stopped",
+          activeInstanceType: null,
+        }),
       }),
     } as never,
     BACKUP_BUCKET: {

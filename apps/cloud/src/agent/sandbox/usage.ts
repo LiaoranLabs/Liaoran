@@ -1,15 +1,19 @@
+import {
+  SANDBOX_INSTANCES,
+  type SandboxInstanceType,
+} from "@liaoran/shared/agent/sandbox-instances";
 import type { AiUsageCost } from "../../lib/ai-provider/pricing/calculate";
 import { calculateAiCredits, type AiCreditRules } from "../../lib/billing/config";
 import {
   SANDBOX_BASELINE_PRICE,
-  SANDBOX_INSTANCE,
-  SANDBOX_MODEL,
   type SandboxPriceSnapshot,
 } from "../../lib/billing/sandbox-pricing";
 
-const SPEC = { ...SANDBOX_INSTANCE, durableObjectGb: 0.128, estimatedCpuShare: 0.1 };
+const DURABLE_OBJECT_GB = 0.128;
+const ESTIMATED_CPU_SHARE = 0.1;
 export const SANDBOX_BILLING_INTERVAL_MS = 60_000;
 export const SANDBOX_IDLE_TIMEOUT_MS = 10 * 60_000;
+export const LEGACY_SANDBOX_INSTANCE = "standard-2" satisfies SandboxInstanceType;
 const USAGE_KEY = "liaoran:sandbox-usage";
 
 export interface CpuSample {
@@ -19,6 +23,7 @@ export interface CpuSample {
 
 export interface SandboxUsageWindow {
   sessionId: string;
+  instanceType?: SandboxInstanceType;
   from: number;
   to: number;
   cpuSeconds: number;
@@ -30,6 +35,7 @@ export interface SandboxUsageWindow {
 
 interface UsageState {
   sessionId: string;
+  instanceType?: SandboxInstanceType;
   through: number;
   observedAt: number;
   activityAt: number;
@@ -58,16 +64,18 @@ function measureWindow(window: SandboxUsageWindow) {
     !Number.isFinite(window.cpuSeconds) || window.cpuSeconds < 0
   )
     throw new RangeError("Invalid sandbox usage window");
-  const cpuSeconds = Math.min(window.cpuSeconds, seconds * SPEC.vcpu);
+  const instanceType = window.instanceType ?? LEGACY_SANDBOX_INSTANCE;
+  const spec = SANDBOX_INSTANCES[instanceType];
+  const cpuSeconds = Math.min(window.cpuSeconds, seconds * spec.vcpu);
   const { rates } = window.price ?? SANDBOX_BASELINE_PRICE;
   const totalUsd = cpuSeconds * rates.cpu + seconds * (
-    SPEC.memoryGib * rates.memory + SPEC.diskGb * rates.disk + SPEC.durableObjectGb * rates.durableObject
+    spec.memoryGib * rates.memory + spec.diskGb * rates.disk + DURABLE_OBJECT_GB * rates.durableObject
   );
-  return { seconds, cpuSeconds, totalUsd };
+  return { instanceType, spec, seconds, cpuSeconds, totalUsd };
 }
 
 export function priceSandboxUsage(key: string, window: SandboxUsageWindow) {
-  const { seconds, cpuSeconds, totalUsd } = measureWindow(window);
+  const { instanceType, spec, seconds, cpuSeconds, totalUsd } = measureWindow(window);
   const { version, rates } = window.price ?? SANDBOX_BASELINE_PRICE;
   const rules = { ...window.rules, minimumUsdPerRun: 0 };
   const credits = Number((
@@ -79,7 +87,7 @@ export function priceSandboxUsage(key: string, window: SandboxUsageWindow) {
     status: "calculated",
     method: "estimated",
     provider: "cloudflare",
-    model: SANDBOX_MODEL,
+    model: `sandbox/${instanceType}`,
     version,
     source: "cloudflare",
     totalUsd,
@@ -91,9 +99,9 @@ export function priceSandboxUsage(key: string, window: SandboxUsageWindow) {
       cpuSeconds,
       cpuSource: window.cpuSource,
       estimatedCpuSeconds: window.cpuSource === "estimated" ? cpuSeconds : 0,
-      memoryGibSeconds: seconds * SPEC.memoryGib,
-      diskGbSeconds: seconds * SPEC.diskGb,
-      durableObjectGbSeconds: seconds * SPEC.durableObjectGb,
+      memoryGibSeconds: seconds * spec.memoryGib,
+      diskGbSeconds: seconds * spec.diskGb,
+      durableObjectGbSeconds: seconds * DURABLE_OBJECT_GB,
       rates,
       costMultiplier: rules.costMultiplier,
       credits,
@@ -130,6 +138,7 @@ export class SandboxUsageMeter {
     private readonly rules: () => AiCreditRules,
     private readonly settle: (window: SandboxUsageWindow) => Promise<void>,
     private readonly price: () => Promise<SandboxPriceSnapshot>,
+    private readonly instanceType: () => SandboxInstanceType,
   ) {}
 
   private enqueue<T>(run: () => Promise<T>): Promise<T> {
@@ -156,13 +165,15 @@ export class SandboxUsageMeter {
     if (at <= state.through) return;
     const measured = cpu && state.cpu &&
       cpu.bootId === state.cpu.bootId && cpu.seconds >= state.cpu.seconds;
+    const instanceType = state.instanceType ?? LEGACY_SANDBOX_INSTANCE;
     state.pending = {
       sessionId: state.sessionId,
+      instanceType,
       from: state.through,
       to: at,
       cpuSeconds: measured
         ? cpu.seconds - state.cpu!.seconds
-        : (at - state.through) / 1000 * SPEC.vcpu * SPEC.estimatedCpuShare,
+        : (at - state.through) / 1000 * SANDBOX_INSTANCES[instanceType].vcpu * ESTIMATED_CPU_SHARE,
       cpuSource: measured ? "measured" : "estimated",
       costBefore: state.cost,
       rules: state.rules,
@@ -209,6 +220,7 @@ export class SandboxUsageMeter {
       }
       state ??= {
         sessionId: crypto.randomUUID(),
+        instanceType: this.instanceType(),
         through: startedAt,
         observedAt: now,
         activityAt: now,

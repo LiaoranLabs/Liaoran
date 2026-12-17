@@ -1,9 +1,11 @@
-import type { SandboxRunState } from "@liaoran/shared/agent/sandbox-tools";
 import type { TenantDb } from "../../db";
+import { log } from "../../lib/log";
+import { waitFor } from "./deadline";
 import type { Sandbox as WorkbenchDO } from "./do";
 import { forgetSandboxTouch, removeSandboxRow } from "./registry";
 
 export const SANDBOX_CONTAINER_SNAPSHOT = true;
+const SANDBOX_STATUS_TIMEOUT_MS = 5000;
 
 export const SANDBOX_STOPPING_MESSAGE = "Sandbox is stopping";
 export const SANDBOX_NOT_READY_MESSAGE = "Sandbox workspace is not ready";
@@ -48,14 +50,15 @@ export async function destroySandbox(
   forgetSandboxTouch(sandboxKey);
 }
 
-export async function sandboxRunState(
-  env: Pick<Env, "Sandbox">,
-  sandboxKey: string,
-): Promise<SandboxRunState> {
+export async function sandboxRuntime(env: Pick<Env, "Sandbox">, sandboxKey: string) {
   try {
-    return await getUserSandbox(env, sandboxKey).runState();
-  } catch {
-    return "stopped";
+    return await waitFor(
+      Promise.resolve(getUserSandbox(env, sandboxKey).runtimeStatus()),
+      AbortSignal.timeout(SANDBOX_STATUS_TIMEOUT_MS),
+    );
+  } catch (error) {
+    log.error("sandbox", "status unavailable", error, { sandboxKey });
+    return null;
   }
 }
 

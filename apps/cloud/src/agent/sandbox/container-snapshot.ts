@@ -2,6 +2,7 @@ import {
   type ContainerLaunchSpec,
   WorkspaceContainerAPI,
 } from "@cloudflare/computer/backends/container";
+import type { SandboxInstanceType } from "@liaoran/shared/agent/sandbox-instances";
 import { errorMessage, log } from "../../lib/log";
 
 export const CONTAINER_SNAPSHOT_KEY = "liaoran:sandbox-container-snapshot";
@@ -12,6 +13,7 @@ export class SnapshotContainerAPI extends WorkspaceContainerAPI {
 
   constructor(
     ctx: DurableObjectState,
+    private readonly instance: SandboxInstanceType,
     signals?: { workspace: AbortSignal; sandbox: AbortSignal },
     private readonly restoreSnapshots = true,
   ) {
@@ -25,8 +27,9 @@ export class SnapshotContainerAPI extends WorkspaceContainerAPI {
     if (!this.state.container?.running) this.signals?.sandbox.throwIfAborted();
   }
 
-  override async start(spec: ContainerLaunchSpec) {
+  override async start(request: ContainerLaunchSpec) {
     this.assertWorkspaceAccess();
+    const spec = { ...request, instance: this.instance };
     if (!this.restoreSnapshots) return super.start(spec);
     const snapshot =
       await this.state.storage.get<ContainerSnapshot>(CONTAINER_SNAPSHOT_KEY);
@@ -56,7 +59,7 @@ export class SnapshotContainerAPI extends WorkspaceContainerAPI {
   override restart(spec: ContainerLaunchSpec) {
     this.signals?.workspace.throwIfAborted();
     this.signals?.sandbox.throwIfAborted();
-    return super.restart(spec);
+    return super.restart({ ...spec, instance: this.instance });
   }
 
   override fetchPort(...args: Parameters<WorkspaceContainerAPI["fetchPort"]>) {

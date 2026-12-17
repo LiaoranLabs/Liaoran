@@ -1,7 +1,7 @@
 import type { TenantDb } from "../../db";
 import { log } from "../../lib/log";
 import type { Backup } from "./backups";
-import { getUserSandbox, sandboxRunState } from "./provision";
+import { getUserSandbox, sandboxRuntime } from "./provision";
 import {
   deleteBackupObjects,
   getSandboxRow,
@@ -15,7 +15,7 @@ export async function snapshotSandbox(
   db: TenantDb,
   sandboxKey: string,
 ): Promise<void> {
-  if ((await sandboxRunState(env, sandboxKey)) !== "running") return;
+  if ((await sandboxRuntime(env, sandboxKey))?.status !== "running") return;
   await recordSnapshot(env, db, sandboxKey, (ttl) =>
     getUserSandbox(env, sandboxKey).createBackup({ ttl }),
   );

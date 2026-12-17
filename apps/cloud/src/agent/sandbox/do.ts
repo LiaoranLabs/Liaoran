@@ -2,6 +2,7 @@ import { DirectoryBackup } from "@cloudflare/sandbox";
 import { withWorkspaceContainer } from "@cloudflare/computer/backends/container";
 import { getAgentByName } from "agents";
 import { DurableObject } from "cloudflare:workers";
+import type { SandboxInstanceType } from "@liaoran/shared/agent/sandbox-instances";
 import type { SandboxSyncProgress, UserWorkspace } from "../user-workspace";
 import { getTenantDb } from "../../db";
 import { broadcastToUser } from "../../lib/broadcast";
@@ -14,6 +15,7 @@ import { readAiCreditRules } from "../../lib/billing/config";
 import { recordSandboxUsage } from "../../lib/billing/sandbox-usage";
 import { resolveSandboxPrice } from "../../lib/billing/sandbox-prices";
 import {
+  LEGACY_SANDBOX_INSTANCE,
   parseCpuSample,
   SandboxUsageMeter,
   SANDBOX_BILLING_INTERVAL_MS,
@@ -24,7 +26,12 @@ import {
   SnapshotContainerAPI,
 } from "./container-snapshot";
 import { recordSnapshot } from "./snapshot";
-import { getSandboxRow, removeSandboxRow, setSandboxBackup } from "./registry";
+import {
+  getSandboxInstancePreference,
+  getSandboxRow,
+  removeSandboxRow,
+  setSandboxBackup,
+} from "./registry";
 import type {
   SandboxJobOutput,
   SandboxJobSummary,
@@ -148,6 +155,10 @@ interface SandboxConfiguration {
   sandboxKey: string;
 }
 
+interface StoredSandboxConfiguration extends SandboxConfiguration {
+  instanceType?: SandboxInstanceType;
+}
+
 interface StartAttempt {
   life: AbortSignal;
   signal: AbortSignal;
@@ -165,7 +176,7 @@ function step<T>(attempt: StartAttempt, stage: string, run: () => Promise<T>) {
 export class Sandbox extends withWorkspaceContainer(
   class extends DurableObject<Env> {},
 ) {
-  private config: SandboxConfiguration | null = null;
+  private config: StoredSandboxConfiguration | null = null;
   private readonly backups = new DirectoryBackup(
     this.container,
     (init) => {
@@ -195,18 +206,24 @@ export class Sandbox extends withWorkspaceContainer(
       );
     },
     () => resolveSandboxPrice(this.env),
+    () => this.instanceType,
   );
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     ctx.blockConcurrencyWhile(async () => {
+      await this.storedConfiguration();
       if (await this.usage.active()) await this.scheduleBilling();
     });
   }
 
+  private get instanceType() {
+    return this.config?.instanceType ?? LEGACY_SANDBOX_INSTANCE;
+  }
+
   override getWorkspaceContainer() {
     this.workspaceLife.signal.throwIfAborted();
-    return new SnapshotContainerAPI(this.ctx, {
+    return new SnapshotContainerAPI(this.ctx, this.instanceType, {
       workspace: this.workspaceLife.signal,
       sandbox: this.life.signal,
     }, SANDBOX_CONTAINER_SNAPSHOT);
@@ -234,7 +251,7 @@ export class Sandbox extends withWorkspaceContainer(
 
   private async storedConfiguration() {
     this.config ??=
-      (await this.ctx.storage.get<SandboxConfiguration>(CONFIG_KEY)) ?? null;
+      (await this.ctx.storage.get<StoredSandboxConfiguration>(CONFIG_KEY)) ?? null;
     return this.config;
   }
 
@@ -265,6 +282,18 @@ export class Sandbox extends withWorkspaceContainer(
     }
   }
 
+  private selectInstance(config: SandboxConfiguration, signal: AbortSignal) {
+    return this.shareStart("instance", async () => {
+      const db = await getTenantDb(config.userId, this.env);
+      const instanceType = await getSandboxInstancePreference(db);
+      signal.throwIfAborted();
+      if (this.container.running || instanceType === this.config?.instanceType) return;
+      const next = { ...config, instanceType };
+      await this.ctx.storage.put(CONFIG_KEY, next);
+      this.config = next;
+    });
+  }
+
   private async ensureRunning(attempt?: StartAttempt) {
     const life = attempt?.life ?? this.lifeForStart();
     const start = attempt ?? { life, signal: life };
@@ -279,6 +308,8 @@ export class Sandbox extends withWorkspaceContainer(
         else await this.usage.close();
       });
       await step(start, "credit check", () => this.assertCredits());
+      if (!this.container.running)
+        await step(start, "instance selection", () => this.selectInstance(config, start.signal));
       const startedAt = Date.now();
       try {
         await step(start, "workspace sync", () =>
@@ -420,7 +451,15 @@ export class Sandbox extends withWorkspaceContainer(
   runState(): SandboxRunState {
     if (this.stopping || this.restarting) return "stopping";
     if (this.preparing) return "starting";
-    return this.container.running ? "running" : "stopped";
+    if (this.container.running) return "running";
+    return this.starting.size ? "starting" : "stopped";
+  }
+
+  runtimeStatus() {
+    return {
+      status: this.runState(),
+      activeInstanceType: this.container.running ? this.instanceType : null,
+    };
   }
 
   stop() {
@@ -750,6 +789,7 @@ export class Sandbox extends withWorkspaceContainer(
     const reason = new Error(SANDBOX_STOPPING_MESSAGE);
     this.life.abort(reason);
     this.starting.clear();
+    const preparing = this.preparing;
     this.preparing = false;
     const config = await this.configuration().catch(() => null);
     const running = this.container.running;
@@ -782,7 +822,7 @@ export class Sandbox extends withWorkspaceContainer(
       else await this.scheduleBilling();
       if (compute.status === "rejected")
         throw new Error(`Container did not stop: ${errorMessage(compute.reason)}`, { cause: compute.reason });
-      if (config && running) this.broadcastStatus(config.userId, "stopped");
+      if (config && (running || preparing)) this.broadcastStatus(config.userId, "stopped");
       if (billing.status === "rejected")
         throw new Error(`Usage was not settled: ${errorMessage(billing.reason)}`, { cause: billing.reason });
     }

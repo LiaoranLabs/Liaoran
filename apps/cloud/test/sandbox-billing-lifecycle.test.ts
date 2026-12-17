@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const fake = vi.hoisted(() => ({
   credits: 1,
+  instanceType: "basic",
   failSettlement: false,
   depleteOnSettlement: false,
   running: false,
@@ -36,6 +37,9 @@ vi.mock("agents", () => ({ getAgentByName: async () => ({
   syncSandbox: async () => { await fake.sync(); fake.running = true; }, closeSandbox: fake.close,
 }) }));
 vi.mock("../src/db", () => ({ getTenantDb: async () => ({}) }));
+vi.mock("../src/agent/sandbox/registry", () => ({
+  getSandboxInstancePreference: async () => fake.instanceType,
+}));
 vi.mock("../src/lib/broadcast", () => ({ broadcastToUser: fake.broadcast }));
 vi.mock("../src/lib/log", () => ({
   log: { error: vi.fn(), info: vi.fn(), warn: vi.fn() },
@@ -80,8 +84,7 @@ vi.mock("../src/agent/sandbox/terminal", () => ({ openTerminal: async () => new 
 vi.resetModules();
 const { Sandbox } = await import("../src/agent/sandbox/do");
 
-function fixture() {
-  const values = new Map<string, unknown>();
+function fixture(values = new Map<string, unknown>()) {
   let alarm: number | null = null;
   const pending: Promise<unknown>[] = [];
   const initializing: Promise<void>[] = [];
@@ -129,6 +132,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(0);
   fake.credits = 1;
+  fake.instanceType = "basic";
   fake.failSettlement = false;
   fake.depleteOnSettlement = false;
   fake.running = false;
@@ -140,6 +144,48 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); });
 
 describe("Sandbox billing lifecycle", () => {
+  it("uses standard-2 for running sessions and usage without a recorded size", async () => {
+    fake.running = true;
+    fake.instanceType = "standard-3";
+    const f = fixture(new Map<string, unknown>([
+      ["liaoran:sandbox-workspace", { userId: "user", sandboxKey: "wb-user" }],
+      ["liaoran:sandbox-usage", {
+        sessionId: "session", through: 0, observedAt: 0, activityAt: 0,
+        cpu: null, lastCpu: null, cost: 0,
+        rules: { costMultiplier: 1.2, minimumUsdPerRun: 0, roundingDecimalPlaces: 6 },
+      }],
+    ]));
+    vi.setSystemTime(60_000);
+    await f.alarm();
+    expect(f.sandbox.runtimeStatus().activeInstanceType).toBe("standard-2");
+    await f.sandbox.stop();
+    expect(fake.windows).toMatchObject([
+      { from: 0, to: 60_000, instanceType: "standard-2", cpuSeconds: 6 },
+    ]);
+  });
+
+  it("keeps the running allocation and its charges until a new start, even after DO eviction", async () => {
+    const f = fixture();
+    await f.start();
+    fake.instanceType = "standard-4";
+    await f.start();
+    expect(f.sandbox.runtimeStatus()).toEqual({ status: "running", activeInstanceType: "basic" });
+    vi.setSystemTime(60_000);
+    const resumed = f.create();
+    await f.alarm(resumed);
+    expect(resumed.runtimeStatus().activeInstanceType).toBe("basic");
+    await resumed.stop();
+    expect(resumed.runtimeStatus().activeInstanceType).toBeNull();
+    await resumed.prepareWorkspace({ userId: "user", sandboxKey: "wb-user" });
+    expect(resumed.runtimeStatus().activeInstanceType).toBe("standard-4");
+    vi.setSystemTime(90_000);
+    await resumed.stop();
+    expect(fake.windows).toMatchObject([
+      { from: 0, to: 60_000, instanceType: "basic" },
+      { from: 60_000, to: 90_000, instanceType: "standard-4" },
+    ]);
+  });
+
   it("checks Credits before starting a container", async () => {
     const f = fixture();
     fake.credits = 0;

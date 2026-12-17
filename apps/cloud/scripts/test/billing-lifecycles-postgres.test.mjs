@@ -341,6 +341,7 @@ test("billing lifecycles use disposable PostgreSQL", async (t) => {
   });
   const sandboxWindow = (from) => ({
     sessionId: crypto.randomUUID(),
+    instanceType: "standard-2",
     from,
     to: from + 60_000,
     cpuSeconds: 1.5,

@@ -1,3 +1,5 @@
+import type { SandboxInstanceType } from "./sandbox-instances.ts";
+
 export const SANDBOX_OPT_IN_TOOL = "sandbox";
 
 export function agentSandboxEnabled(
@@ -66,12 +68,17 @@ export function sandboxStartPercent(progress?: SandboxStartProgress): number {
 
 export interface SandboxStatus {
   status: "none" | "starting" | "running" | "stopping" | "stopped";
+  instanceType: SandboxInstanceType;
+  activeInstanceType: SandboxInstanceType | null;
   hasSnapshot: boolean;
   lastUsedAt: string | null;
   progress?: SandboxStartProgress;
 }
 
 export type SandboxRunState = Exclude<SandboxStatus["status"], "none">;
+
+export const canChangeSandboxPerformance = (status: SandboxStatus["status"] | undefined) =>
+  status === "none" || status === "stopped";
 
 export const isSandboxUp = (status: SandboxStatus["status"] | undefined) =>
   status === "starting" || status === "running";

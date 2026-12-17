@@ -413,7 +413,7 @@ PostgreSQL stores price history in **one table, `ai_models`**:
 | Column | Meaning |
 | --- | --- |
 | `id` | Unique price record ID, retained as the usage pricing version |
-| `provider`, `model` | Configured channel and model (`cloudflare` or `custom`), or `cloudflare` / `sandbox/basic` |
+| `provider`, `model` | Configured channel and model (`cloudflare` or `custom`), or `cloudflare` / `sandbox/basic` for shared Sandbox unit rates |
 | `pricing` | Model prices in USD per million tokens, or `{ kind: "sandbox", rates }` in USD per resource-second |
 | `source` | `cloudflare` for synchronized Cloudflare rates or `custom` for externally maintained rates |
 | `fetched_at` | When the upstream lookup started |
@@ -623,8 +623,27 @@ or the browser tool when it requires JavaScript or interaction.
 
 ### Sandbox billing
 
+In **Settings → Sandbox → Sandbox size**, owners and editors of a space with
+Sandbox access can choose any of the six [Cloudflare instance types](https://developers.cloudflare.com/containers/platform/limits/).
+The apps show them as Mini (`lite`), Small (`basic`), Medium (`standard-1`),
+Large (`standard-2`), X-Large (`standard-3`) and XX-Large (`standard-4`).
+The API, receipts and stored preference keep the Cloudflare names.
+The default is `basic` (0.25 vCPU, 1 GiB memory, 4 GB disk). Choose a size
+before the first launch or stop the sandbox and wait until it has stopped.
+Stopping interrupts running commands and terminals across the space.
+The preference belongs to the space and survives container deletion. The next
+start uses the selected size, including when restoring a snapshot. Running
+sessions and unsettled usage without a recorded size predate this setting and
+keep `standard-2`, the only size at that time.
+
+Send `POST /api/sandbox/performance` with `{"instanceType":"standard-3"}` to
+change the preference. A starting, running or stopping sandbox returns HTTP
+409 (`sandbox_not_stopped`), as does an unavailable runtime status.
+`GET /api/sandbox` returns the saved `instanceType`
+and the running container's `activeInstanceType`, which is null while stopped.
+
 Sandbox runtime consumes the same plan allowance and purchased Credits as AI and
-search. The shared per-user container is metered once, including overlapping Agent
+search. The shared container is metered once per space, including overlapping Agent
 commands, background services, terminal sessions and idle runtime. Failed commands
 still consume resources. Billing checkpoints run every minute; stopping settles
 the remaining partial interval. Insufficient Credits block startup and stop an
@@ -648,11 +667,11 @@ person stay synchronized, including generic output folders such as `dist`,
 `build` and `out`. Local paths survive a stop through the dependency backup and
 are lost when that backup expires or the container is replaced without it.
 
-The `standard-2` instance has 1 vCPU, 6 GiB memory and 12 GB disk. Rates follow
-[Containers pricing](https://developers.cloudflare.com/containers/platform/pricing/):
-$0.000020/vCPU-second, $0.0000025/GiB-second memory and $0.00000007/GB-second disk.
-CPU uses the container's cgroup counter when available; otherwise it estimates 10%
-of allocated CPU. Memory and disk use observed running time. The active Sandbox
+All instance sizes use the same [resource rates](https://developers.cloudflare.com/containers/platform/pricing/)
+of $0.000020 per vCPU-second, $0.0000025 per GiB-second of memory and $0.00000007
+per GB-second of disk. The meter reads the container's cgroup CPU counter when
+available and otherwise estimates 10% of allocated CPU. Memory and disk charges
+use the size allocated for the observed running time. The active Sandbox
 Durable Object is estimated at 0.128 GB using
 [DO duration pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/)
 of $12.50/million GB-seconds. These are estimates before shared account allowances;
@@ -665,27 +684,28 @@ bounded and timed out; missing, ambiguous or changed units fail validation and
 leave the last valid quote available. Failures are logged under `sandbox-pricing`.
 
 Sandbox quotes reuse `ai_models` with provider `cloudflare`, model `sandbox/basic`
-and `pricing.kind = 'sandbox'`. The existing price repository and index handle
+and `pricing.kind = 'sandbox'`. Each receipt records the actual instance type
+as `sandbox/<instanceType>`. The existing price repository and index handle
 versioning and lookups; resource rates remain separate from token units in JSON.
 Changed rates append a version; unchanged Sandbox rates only update `fetched_at`.
 A transaction lock and source-fetch timestamps prevent duplicate or out-of-order
 updates. An empty Sandbox catalog is initialized on first use; if the source is
 unavailable, the existing November 12, 2026 quote remains available as the baseline.
-Each billing interval persists
-its quote version and rates before settlement. Updated quotes apply from the next
-interval; pending retries, partial stop charges and historical receipts keep their
+Each billing interval persists its instance type, quote version and rates
+before settlement. Updated quotes apply from the next interval.
+Pending retries, partial stop charges and historical receipts keep their
 original quote. Older persisted intervals without a snapshot retain the original
 fixed rates. Neither periodic updates nor deployment reprice historical usage.
 
 Costs use the existing credit multiplier and cumulative rounding per container
-session, without the model per-run minimum. At the current 1.2 multiplier, one hour
-at 10% CPU costs about 2.11 displayed Credits. Internal billing values remain USD;
-the UI displays 100 Credits per dollar.
+session, without the model per-run minimum. With the configured 1.3 multiplier,
+one hour on `basic` at 10% CPU costs about 2.28 displayed Credits.
+The UI displays 100 Credits per dollar.
 
 `ai_usage_costs` retains `pricing.kind = 'sandbox'`, `method = 'estimated'`, resource
 quantities, rates, CPU measurement source, session ID, interval and Credits charged,
 even with model details disabled. Consecutive intervals from the same session
-accumulate on one receipt while the billing period and quote stay the same.
+accumulate on one receipt while the instance type, billing period and quote stay the same.
 The receipt and period/purchased credit updates commit together at each checkpoint,
 preventing duplicate charges after retries.
 Sandbox adds no model tokens or AI run count. Apply migration

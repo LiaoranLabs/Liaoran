@@ -6,12 +6,14 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { SandboxJobsList } from "./sandbox-jobs-card";
 import { SandboxTerminal } from "./sandbox-terminal";
+import { SandboxStatusBadge } from "./status-badge";
 import {
   SANDBOX_API,
   SANDBOX_START_STAGE_LABEL_KEYS,
   sandboxStartPercent,
   SANDBOX_STATUS_LABEL_KEYS,
   type SandboxStartProgress,
+  type SandboxStatus,
 } from "@liaoran/shared/agent/sandbox-tools";
 import { useSandboxActions, useSandboxStatus } from "@/hooks/use-sandbox";
 import { useI18n } from "@/lib/i18n";
@@ -50,6 +52,20 @@ function StartProgress({ progress }: { progress?: SandboxStartProgress }) {
   );
 }
 
+function SandboxBadges({ status }: { status?: SandboxStatus }) {
+  const { t } = useI18n();
+  return (
+    <>
+      <SandboxStatusBadge status={status} />
+      {status?.hasSnapshot && (
+        <Badge variant="secondary" title={t("sandbox.settings.snapshotHint")}>
+          {t("sandbox.settings.snapshotSaved")}
+        </Badge>
+      )}
+    </>
+  );
+}
+
 export function WorkbenchPage({
   title,
   backTo,
@@ -63,8 +79,10 @@ export function WorkbenchPage({
   const { t } = useI18n();
   const navigate = useNavigate();
   const status = useSandboxStatus();
-  const { stop, restart } = useSandboxActions();
+  const actions = useSandboxActions();
+  const { stop, restart } = actions;
   const [terminalGeneration, setTerminalGeneration] = useState(0);
+  const reconnect = () => setTerminalGeneration((generation) => generation + 1);
 
   useEffect(() => {
     window.addEventListener("pagehide", snapshotSandbox);
@@ -77,7 +95,6 @@ export function WorkbenchPage({
   const s = status.data;
   const sandboxStatus = s?.status ?? "none";
   const stopping = sandboxStatus === "stopping" || stop.isPending;
-  const busy = stopping || sandboxStatus === "starting";
 
   if (!canWrite)
     return (
@@ -98,14 +115,7 @@ export function WorkbenchPage({
         </Link>
         <span className="text-muted-foreground">/</span>
         <h1 className="min-w-0 truncate text-lg font-semibold">{title}</h1>
-        <Badge variant={sandboxStatus === "running" ? "default" : "secondary"}>
-          {t(SANDBOX_STATUS_LABEL_KEYS[sandboxStatus])}
-        </Badge>
-        {s?.hasSnapshot && (
-          <Badge variant="secondary" title={t("sandbox.settings.snapshotHint")}>
-            {t("sandbox.settings.snapshotSaved")}
-          </Badge>
-        )}
+        <SandboxBadges status={s} />
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           <Popover>
             <PopoverTrigger render={<Button size="sm" variant="outline" />}>
@@ -123,7 +133,7 @@ export function WorkbenchPage({
           <Button
             size="sm"
             variant="outline"
-            disabled={sandboxStatus === "none" || stopping}
+            disabled={sandboxStatus === "none" || actions.isBusy || stopping}
             onClick={() =>
               stop.mutate(undefined, { onSuccess: () => navigate(backTo) })
             }
@@ -137,12 +147,8 @@ export function WorkbenchPage({
           <Button
             size="sm"
             variant="outline"
-            disabled={restart.isPending || busy}
-            onClick={() =>
-              restart.mutate(undefined, {
-                onSuccess: () => setTerminalGeneration((generation) => generation + 1),
-              })
-            }
+            disabled={actions.isBusy || stopping || sandboxStatus === "starting"}
+            onClick={() => restart.mutate(undefined, { onSuccess: reconnect })}
           >
             {t("sandbox.panel.restart")}
           </Button>

@@ -1,10 +1,41 @@
 import { and, desc, eq, isNull, lt, or } from "drizzle-orm";
+import {
+  DEFAULT_SANDBOX_INSTANCE,
+  SANDBOX_INSTANCE_TYPES,
+  type SandboxInstanceType,
+} from "@liaoran/shared/agent/sandbox-instances";
 import type { TenantDb } from "../../db";
-import { sandboxes } from "../../db/schema/tenant";
+import { sandboxes, userPreferences } from "../../db/schema/tenant";
 import { deleteBackup } from "./backups";
 
 export const SANDBOX_IDLE_TTL_MS = 24 * 3600_000;
 export const SANDBOX_MAX_IDLE_MS = 30 * 24 * 3600_000;
+const INSTANCE_PREFERENCE_KEY = "sandbox:instance";
+
+export async function getSandboxInstancePreference(
+  db: TenantDb,
+): Promise<SandboxInstanceType> {
+  const [row] = await db
+    .select({ value: userPreferences.value })
+    .from(userPreferences)
+    .where(eq(userPreferences.key, INSTANCE_PREFERENCE_KEY))
+    .limit(1);
+  return SANDBOX_INSTANCE_TYPES.find((type) => type === row?.value) ?? DEFAULT_SANDBOX_INSTANCE;
+}
+
+export async function setSandboxInstancePreference(
+  db: TenantDb,
+  instanceType: SandboxInstanceType,
+) {
+  const preference = { value: instanceType, updatedAt: new Date().toISOString() };
+  await db
+    .insert(userPreferences)
+    .values({ key: INSTANCE_PREFERENCE_KEY, ...preference })
+    .onConflictDoUpdate({
+      target: [userPreferences.tenantKey, userPreferences.key],
+      set: preference,
+    });
+}
 
 export interface SandboxRow {
   sandboxKey: string;

@@ -6,13 +6,7 @@ import {
 } from "../ai-provider/pricing/catalog.ts";
 import { savePrice, type PricingStore } from "../ai-provider/pricing/repository.ts";
 
-export const SANDBOX_INSTANCE = {
-  type: "standard-2",
-  vcpu: 1,
-  memoryGib: 6,
-  diskGb: 12,
-} as const;
-export const SANDBOX_MODEL = `sandbox/${SANDBOX_INSTANCE.type}`;
+export const SANDBOX_MODEL = "sandbox/basic";
 export const SANDBOX_PRICE_TARGET = {
   provider: "cloudflare",
   model: SANDBOX_MODEL,

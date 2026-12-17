@@ -63,6 +63,7 @@ function fixture(t, { backup, sync, settle, destroy, openTerminal, cold, restore
     },
     "./terminal": { openTerminal },
     "./registry": {
+      getSandboxInstancePreference: async () => "basic",
       getSandboxRow: async () => ({ backupJson }),
       setSandboxBackup: async (_db, row, next) => {
         if (backupJson !== row.backupJson) return false;
@@ -252,6 +253,25 @@ test("a stop during startup ends the attempt and a later start succeeds", async 
   assert.deepEqual(f.events.slice(-2), ["starting", "running"]);
 });
 
+test("a stop that interrupts a start before the container runs still announces stopped", async (t) => {
+  const syncing = Promise.withResolvers();
+  const f = fixture(t, { sync: (_key, deadline) => {
+    if (deadline) return;
+    syncing.resolve();
+    return never();
+  } });
+  await f.sandbox.stop();
+  const interrupted = assert.rejects(f.sandbox.prepareWorkspace(f.sandbox.config), /Sandbox is stopping/);
+  await syncing.promise;
+  await f.sandbox.stop();
+  await interrupted;
+  assert.deepEqual(f.events, [
+    "close workspace", "destroy", "stopped",
+    "starting", "close workspace", "stopped",
+  ]);
+  assert.equal(f.sandbox.runState(), "stopped");
+});
+
 test("an open terminal clears its handshake deadline and reuses the prepared workspace", async (t) => {
   let terminalSignal;
   let terminalLifetime;
@@ -297,6 +317,88 @@ test("a stop keeps a container snapshot and a restart discards it", async (t) =>
   assert.deepEqual([...f.stored.values()], [{ id: "snapshot-0", size: 1, name: "workspace" }]);
   await f.sandbox.restart();
   assert.equal(f.stored.size, 0);
+});
+
+function performanceRoutes(sandbox) {
+  let saved = "basic";
+  const db = { userId: "user", sqlTransaction: (fn) => fn() };
+  const { sandboxRouter } = load("cloud/src/routes/sandbox.ts", {
+    "../agent/sandbox/gc": { sweepUserSandboxes: async () => {} },
+    "../agent/sandbox/registry": {
+      getSandboxRow: () => sandbox ? {} : null,
+      getSandboxInstancePreference: () => saved,
+      setSandboxInstancePreference: (_db, value) => { saved = value; },
+    },
+    "../agent/sandbox/tool-deps": {},
+    "../lib/billing/errors": { asBillingLimitError: () => null },
+    "../lib/billing/plan-features": { assertCanUseBillingFeature: async () => {} },
+    "../lib/log": { log: { error() {} } },
+    "../lib/tenant-context": { assertTenantWritable() {} },
+    "../lib/with-auth": {
+      withAuthedTenantDb: (_c, handler) => handler({ id: "user" }, db, {}),
+    },
+  });
+  const env = { Sandbox: { getByName: () => sandbox ?? assert.fail("Unexpected sandbox lookup") } };
+  return {
+    saved: () => saved,
+    status: () => sandboxRouter.request("/", {}, env, { waitUntil() {} }),
+    save: (instanceType) => sandboxRouter.request("/performance", {
+      method: "POST", body: JSON.stringify({ instanceType }),
+    }, env),
+  };
+}
+
+test("performance can be set before provisioning without contacting the sandbox", async () => {
+  const api = performanceRoutes();
+  assert.equal((await api.save("standard-3")).status, 200);
+  assert.equal(api.saved(), "standard-3");
+});
+
+test("performance remains locked until shutdown finishes and saving does not restart the sandbox", async (t) => {
+  const saving = Promise.withResolvers();
+  const resume = Promise.withResolvers();
+  const f = fixture(t, { backup: async () => { saving.resolve(); return resume.promise; } });
+  const api = performanceRoutes(f.sandbox);
+  const running = await api.save("standard-2");
+  assert.equal(running.status, 409);
+  assert.equal((await running.json()).code, "sandbox_not_stopped");
+  assert.deepEqual(f.events, []);
+  const stop = f.sandbox.stop();
+  await saving.promise;
+  assert.equal((await api.save("standard-2")).status, 409);
+  assert.equal(api.saved(), "basic");
+  resume.resolve({ id: "new" });
+  await stop;
+  assert.equal((await api.save("standard-2")).status, 200);
+  assert.equal(api.saved(), "standard-2");
+  assert.equal(f.sandbox.runState(), "stopped");
+  assert.equal(f.backup(), "new");
+});
+
+test("a command starting a stopped container locks the size before the container is running", async (t) => {
+  const starting = Promise.withResolvers();
+  const resume = Promise.withResolvers();
+  const f = fixture(t, { sync: (_key, deadline) => {
+    if (deadline) return;
+    starting.resolve();
+    return resume.promise;
+  } });
+  await f.sandbox.stop();
+  const launch = f.sandbox.shareStart("command", () => f.sandbox.ensureRunning());
+  await starting.promise;
+  const api = performanceRoutes(f.sandbox);
+  assert.equal(f.sandbox.runState(), "starting");
+  assert.equal((await api.save("lite")).status, 409);
+  assert.equal(api.saved(), "basic");
+  resume.resolve();
+  await launch;
+});
+
+test("unavailable runtime status never grants permission to change the size", async () => {
+  const api = performanceRoutes({ runtimeStatus: async () => { throw new Error("offline"); } });
+  assert.equal((await api.status()).status, 503);
+  assert.equal((await api.save("lite")).status, 409);
+  assert.equal(api.saved(), "basic");
 });
 
 test("a workspace reset discards the container and its snapshot without saving the workspace", async (t) => {
@@ -505,16 +607,17 @@ test("an RPC host returned after disconnect is released without starting a conta
   assert.equal(dispose.mock.callCount(), 1);
 });
 
-test("a launch restores the saved container snapshot once and falls back to the image", async () => {
+test("the selected size applies to snapshot restores, fresh images, fallback and SDK restarts", async () => {
   const launches = [];
   let restorable = true;
   const { SnapshotContainerAPI, CONTAINER_SNAPSHOT_KEY } = load("cloud/src/agent/sandbox/container-snapshot.ts", {
     "@cloudflare/computer/backends/container": { WorkspaceContainerAPI: class {
       async start(spec) {
-        launches.push(spec.containerSnapshot?.id ?? "image");
+        launches.push([spec.containerSnapshot?.id ?? "image", spec.instance]);
         if (spec.containerSnapshot && !restorable) throw new Error("Snapshot was not found");
         return { runtimeId: "runtime" };
       }
+      async restart(spec) { launches.push(["restart", spec.instance]); }
     } },
     "../../lib/log": { log: { info() {}, warn() {} }, errorMessage: (error) => error.message },
   });
@@ -522,18 +625,21 @@ test("a launch restores the saved container snapshot once and falls back to the 
   const host = new SnapshotContainerAPI({
     container: { running: false },
     storage: { get: async (key) => stored.get(key), delete: async (key) => { stored.delete(key); } },
-  });
-  const spec = { env: {}, enableInternet: true };
+  }, "standard-3");
+  const spec = { env: {}, enableInternet: true, instance: "basic" };
 
   stored.set(CONTAINER_SNAPSHOT_KEY, { id: "saved", size: 1 });
   await host.start(spec);
   await host.start(spec);
-  assert.deepEqual(launches, ["saved", "image"]);
+  assert.deepEqual(launches, [["saved", "standard-3"], ["image", "standard-3"]]);
 
   restorable = false;
   stored.set(CONTAINER_SNAPSHOT_KEY, { id: "expired", size: 1 });
   assert.deepEqual(await host.start(spec), { runtimeId: "runtime" });
-  assert.deepEqual(launches, ["saved", "image", "expired", "image"]);
+  await host.restart(spec);
+  assert.deepEqual(launches.slice(2), [
+    ["expired", "standard-3"], ["image", "standard-3"], ["restart", "standard-3"],
+  ]);
   assert.equal(stored.size, 0);
 });
 
@@ -548,7 +654,7 @@ test("a stale workspace host cannot probe or restart a sandbox being shut down",
   });
   const workspace = new AbortController();
   const sandbox = new AbortController();
-  const host = new SnapshotContainerAPI({ container: { running: true } }, {
+  const host = new SnapshotContainerAPI({ container: { running: true } }, "basic", {
     workspace: workspace.signal,
     sandbox: sandbox.signal,
   });

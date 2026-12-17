@@ -25,7 +25,6 @@ import {
   sandboxKeyForUser,
   SANDBOX_SYNC_CLOSED_MESSAGE,
 } from "./sandbox/provision";
-import { SANDBOX_INSTANCE } from "../lib/billing/sandbox-pricing";
 import { WorkspaceStorage, pullWorkspace } from "./sandbox/workspace";
 import {
   SANDBOX_LOCAL_DIR,
@@ -185,7 +184,6 @@ export class UserWorkspace extends Agent<Env> {
       backend = new ProjectContainerBackend({
         id: key,
         name: "sandbox",
-        instance: SANDBOX_INSTANCE.type,
         container: () => getUserSandbox(this.env, key),
         workspace: {
           binding: "UserWorkspace",

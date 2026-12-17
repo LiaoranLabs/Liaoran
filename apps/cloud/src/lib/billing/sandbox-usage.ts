@@ -56,6 +56,7 @@ export async function recordSandboxUsage(
       previous.to === window.from &&
       previous.key === key &&
       previous.billingPeriodStart === billingPeriodStart &&
+      latest.pricing.model === pricing.model &&
       latest.pricing.version === pricing.version &&
       previous.costMultiplier === sandbox.costMultiplier
     ) {

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import type { SandboxInstanceType } from "@liaoran/shared/agent/sandbox-instances";
 import { parseCpuSample, priceSandboxUsage, SandboxUsageMeter, type SandboxUsageWindow } from "../src/agent/sandbox/usage";
 import { SANDBOX_BASELINE_PRICE } from "../src/lib/billing/sandbox-pricing";
 
@@ -12,18 +13,35 @@ const window = (overrides: Partial<SandboxUsageWindow> = {}): SandboxUsageWindow
 function fixture(
   settle = vi.fn(async (_window: SandboxUsageWindow) => {}),
   price = async () => SANDBOX_BASELINE_PRICE,
+  instanceType: () => SandboxInstanceType = () => "basic",
 ) {
   const values = new Map<string, unknown>();
   const storage = {
     get: async (key: string) => structuredClone(values.get(key)),
     put: async (key: string, value: unknown) => { values.set(key, structuredClone(value)); },
   } as unknown as DurableObjectStorage;
-  const create = () => new SandboxUsageMeter(storage, () => rules, settle, price);
+  const create = () => new SandboxUsageMeter(storage, () => rules, settle, price, instanceType);
   return { create, meter: create(), settle };
 }
 
 describe("Sandbox resource prices", () => {
-  it("prices the standard-2 allocation, active DO duration and measured CPU with the existing margin", () => {
+  it.each([
+    ["lite", 1 / 16, 0.25, 2],
+    ["basic", 0.25, 1, 4],
+    ["standard-1", 0.5, 4, 8],
+    ["standard-2", 1, 6, 12],
+    ["standard-3", 2, 8, 16],
+    ["standard-4", 4, 12, 20],
+  ] as const)("caps CPU and prices the allocated memory and disk for %s", (instanceType, cpu, memory, disk) => {
+    const price = priceSandboxUsage("key", window({ instanceType, to: 1000 }));
+    expect(price.model).toBe(`sandbox/${instanceType}`);
+    expect(price.sandbox).toMatchObject({ cpuSeconds: cpu, memoryGibSeconds: memory, diskGbSeconds: disk });
+    expect(price.totalUsd).toBeCloseTo(
+      cpu * 0.00002 + memory * 0.0000025 + disk * 0.00000007 + 0.128 * 0.0000125, 12,
+    );
+  });
+
+  it("prices windows without a recorded size as standard-2", () => {
     const price = priceSandboxUsage("wb-user", window());
     expect(price).toMatchObject({ kind: "sandbox", method: "estimated", provider: "cloudflare", model: "sandbox/standard-2" });
     expect(price.totalUsd).toBeCloseTo(0.064584, 10);
@@ -47,6 +65,21 @@ describe("Sandbox resource prices", () => {
 });
 
 describe("persistent Sandbox resource meter", () => {
+  it("keeps the original size for CPU estimates and unsettled charges after a preference change", async () => {
+    let instance: SandboxInstanceType = "standard-4";
+    const f = fixture(undefined, undefined, () => instance);
+    await f.meter.update(0, null);
+    instance = "lite";
+    f.settle.mockRejectedValueOnce(new Error("offline"));
+    await expect(f.meter.close(60_000)).rejects.toThrow("offline");
+    await f.create().close(90_000);
+    expect(f.settle.mock.calls[0][0]).toEqual(f.settle.mock.calls[1][0]);
+    expect(f.settle.mock.calls[1][0]).toMatchObject({ instanceType: "standard-4", cpuSeconds: 24 });
+    await f.meter.update(120_000, null);
+    await f.meter.close(180_000);
+    expect(f.settle.mock.calls[2][0]).toMatchObject({ instanceType: "lite", cpuSeconds: 0.375 });
+  });
+
   it("applies new quotations from the next interval without repricing prior runtime", async () => {
     let quote = structuredClone(SANDBOX_BASELINE_PRICE);
     const f = fixture(undefined, async () => quote);
@@ -57,7 +90,7 @@ describe("persistent Sandbox resource meter", () => {
     const [first, next] = f.settle.mock.calls.map(([w]) => priceSandboxUsage("key", w));
     expect(first.version).toBe(SANDBOX_BASELINE_PRICE.version);
     expect(next.version).toBe("updated");
-    expect(next.totalUsd! - first.totalUsd!).toBeCloseTo(0.0009, 10);
+    expect(next.totalUsd! - first.totalUsd!).toBeCloseTo(0.00015, 10);
   });
 
   it("keeps pending and partial usage on the original quotation across a refresh and restart", async () => {
@@ -124,11 +157,11 @@ describe("persistent Sandbox resource meter", () => {
     expect(f.settle.mock.calls.map(([w]) => [w.from, w.to])).toEqual([[0, 30000], [600000, 630000]]);
   });
 
-  it("falls back to the disclosed 10% CPU estimate when metrics cannot be read", async () => {
+  it("estimates 10% of the allocated CPU when metrics cannot be read", async () => {
     const f = fixture();
     await f.meter.update(0, null);
     await f.meter.update(60_000, null);
-    expect(f.settle.mock.calls[0][0]).toMatchObject({ cpuSeconds: 6, cpuSource: "estimated" });
+    expect(f.settle.mock.calls[0][0]).toMatchObject({ instanceType: "basic", cpuSeconds: 1.5, cpuSource: "estimated" });
   });
 
   it("rounds cumulative session cost instead of adding rounding for each checkpoint", async () => {
@@ -136,7 +169,7 @@ describe("persistent Sandbox resource meter", () => {
     await f.meter.update(0, sample(0));
     for (let minute = 1; minute <= 60; minute++) await f.meter.update(minute * 60_000, sample(minute * 1.5));
     const charged = f.settle.mock.calls.reduce((sum, [w]) => sum + priceSandboxUsage("key", w).sandbox.credits, 0);
-    expect(charged).toBeCloseTo(0.077501, 8);
+    expect(charged).toBeCloseTo(0.021082, 8);
   });
 
   it("tracks terminal activity separately from billing checkpoints", async () => {

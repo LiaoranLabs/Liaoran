@@ -111,7 +111,7 @@ test("terminal upgrades report a shutdown conflict and accept a later retry", as
   const errors = [];
   let phase = "prepare";
   const sandbox = {
-    runState: async () => "stopping",
+    runtimeStatus: async () => ({ status: "stopping", activeInstanceType: null }),
     fetch: async (request) => {
       if (phase === "upgrade") throw new Error(stopping);
       assert.equal(request.headers.get("x-actor-user-id"), "actor");
