@@ -6,6 +6,7 @@ const {
   writeFileSync,
 } = require("node:fs");
 const { resolve } = require("node:path");
+const { withLinkPreview } = require("../../../scripts/link-preview.cjs");
 
 const distDir = resolve(__dirname, "../dist");
 const themeStorageKey = "liaoran-mobile-theme";
@@ -113,6 +114,8 @@ function patchIndexHtml(outputDir) {
   if (!existsSync(indexPath)) return;
   let html = readFileSync(indexPath, "utf8");
 
+  if (!html.includes('name="twitter:card"')) html = withLinkPreview(html, "en");
+
   html = upsertHeadTag(
     html,
     'name="mobile-web-app-capable"',
@@ -152,6 +155,10 @@ function patchIndexHtml(outputDir) {
 }
 
 function writeWebAppAssets(outputDir) {
+  copyFileSync(
+    resolve(__dirname, "../../web/public/robots.txt"),
+    resolve(outputDir, "robots.txt"),
+  );
   const iconSource = resolve(__dirname, "../assets/icon.png");
   if (existsSync(iconSource)) {
     copyFileSync(iconSource, resolve(outputDir, "apple-touch-icon.png"));
@@ -190,6 +197,10 @@ function writeCloudflarePagesFiles(outputDir = distDir) {
     [
       "/login https://liaoran.com/login 302",
       "/login/ https://liaoran.com/login 302",
+      "/en https://liaoran.com/en/ 302",
+      "/en/ https://liaoran.com/en/ 302",
+      "/zh https://liaoran.com/zh/ 302",
+      "/zh/ https://liaoran.com/zh/ 302",
       "/* /index.html 200",
       "",
     ].join("\n"),

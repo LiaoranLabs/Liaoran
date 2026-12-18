@@ -1,3 +1,5 @@
+import { landingLocale } from "@liaoran/shared/locales/landing";
+
 const MOBILE_WEB_BREAKPOINT = 1024;
 export const APEX_WEB_ORIGIN = "https://liaoran.com";
 export const MOBILE_WEB_ORIGIN = "https://m.liaoran.com";
@@ -40,7 +42,9 @@ export function getMobileWebRedirectUrl(
   if (url.origin !== APEX_WEB_ORIGIN) return null;
 
   const pathname = url.pathname.replace(/\/+$/, "");
-  if (!pathname || STATIC_ASSET_PATH.test(pathname)) return null;
+  if (!pathname || landingLocale(pathname) || STATIC_ASSET_PATH.test(pathname)) {
+    return null;
+  }
   if (
     EXCLUDED_ROUTES.some(
       (route) => pathname === route || pathname.startsWith(`${route}/`),

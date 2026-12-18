@@ -4,6 +4,7 @@ import {
   legalDocumentPath,
 } from "@liaoran/shared";
 import appStoreQrUrl from "@liaoran/shared/assets/stores/app-store-qr.svg?url";
+import { landingPaths } from "@liaoran/shared/locales/landing";
 import { useId, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import {
@@ -76,7 +77,7 @@ function LandingActionLink({
 }
 
 function LandingHeader({ ctaHref, ctaLabelKey }: LandingSectionProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
 
   const scrollToTop = () => {
     document
@@ -88,7 +89,7 @@ function LandingHeader({ ctaHref, ctaLabelKey }: LandingSectionProps) {
     <header className="sticky top-0 z-20 border-b border-border bg-background">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6 lg:px-8">
         <Link
-          to="/"
+          to={landingPaths[locale]}
           onClick={scrollToTop}
           className="flex shrink-0 items-center gap-2.5 sm:gap-3"
         >

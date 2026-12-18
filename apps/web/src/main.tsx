@@ -52,13 +52,13 @@ function renderApp() {
     <StrictMode>
       <AppThemeProvider>
         <QueryClientProvider client={queryClient}>
-          <I18nProvider>
-            <TooltipProvider>
-              <BrowserRouter>
+          <BrowserRouter>
+            <I18nProvider>
+              <TooltipProvider>
                 <AppRoutes />
-              </BrowserRouter>
-            </TooltipProvider>
-          </I18nProvider>
+              </TooltipProvider>
+            </I18nProvider>
+          </BrowserRouter>
         </QueryClientProvider>
       </AppThemeProvider>
     </StrictMode>,

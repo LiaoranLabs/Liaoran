@@ -7,7 +7,7 @@ const {
   writeCloudflarePagesFiles,
 } = require("../../scripts/write-rnw-cloudflare-files.cjs");
 
-test("RNW Pages keeps the app root local and sends login to the apex web app", () => {
+test("RNW Pages keeps the app root local and redirects login and localized homepages", () => {
   const outputDir = mkdtempSync(resolve(tmpdir(), "liaoran-rnw-dist-"));
   try {
     writeCloudflarePagesFiles(outputDir);
@@ -17,6 +17,10 @@ test("RNW Pages keeps the app root local and sends login to the apex web app", (
       [
         "/login https://liaoran.com/login 302",
         "/login/ https://liaoran.com/login 302",
+        "/en https://liaoran.com/en/ 302",
+        "/en/ https://liaoran.com/en/ 302",
+        "/zh https://liaoran.com/zh/ 302",
+        "/zh/ https://liaoran.com/zh/ 302",
         "/* /index.html 200",
         "",
       ].join("\n"),

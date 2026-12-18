@@ -1,5 +1,7 @@
 import { routeAgentRequest } from "agents";
 import { AiConsentRequiredError } from "@liaoran/shared";
+import { getPreferredLocale } from "@liaoran/shared/locales";
+import { landingPaths } from "@liaoran/shared/locales/landing";
 import { HTTPException } from "hono/http-exception";
 import type { Context, Next } from "hono";
 import { Hono } from "hono";
@@ -110,6 +112,15 @@ app.get("/health", (c) =>
 );
 
 app.get("/api/app-config", (c) => c.json({ isDev: c.env.IS_DEV === "1" }));
+
+app.get("/", async (c) => {
+  const locale = getPreferredLocale(c.req.header("Accept-Language"));
+  const url = new URL(landingPaths[locale], c.req.url);
+  const response = await fetchIsolatedAsset(c.env, new Request(url, c.req.raw));
+  response.headers.append("Vary", "Accept-Language");
+  response.headers.set("Content-Language", locale);
+  return response;
+});
 
 app.route("/", authRouter);
 app.route("/", meRouter);

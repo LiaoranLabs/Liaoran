@@ -1,3 +1,4 @@
+import { landingPaths } from "@liaoran/shared/locales/landing";
 import { lazy, Suspense, useEffect } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router";
 import {
@@ -7,6 +8,7 @@ import {
   TrackedOutlet,
 } from "./router";
 import { DOWNLOAD_PATH } from "./lib/app-store-link";
+import { useI18n } from "./lib/i18n";
 import { getMobileWebRedirectUrl } from "./lib/mobile-redirect";
 
 const ProtectedAppShell = lazy(() =>
@@ -40,6 +42,14 @@ const BackofficeReportsPage = lazy(() => import("./pages/backoffice-reports"));
 const BackofficeUserPage = lazy(() => import("./pages/backoffice-user"));
 const WorkspacePage = lazy(() => import("./pages/workspace"));
 
+function LandingRedirect() {
+  const { locale } = useI18n();
+  const { search, hash } = useLocation();
+  return (
+    <Navigate to={{ pathname: landingPaths[locale], search, hash }} replace />
+  );
+}
+
 export function AppRoutes() {
   const location = useLocation();
   const redirectUrl = getMobileWebRedirectUrl(
@@ -56,8 +66,11 @@ export function AppRoutes() {
   return (
     <Suspense fallback={<RouteFallback />}>
       <Routes>
+        <Route path="/" element={<LandingRedirect />} />
         <Route element={<TrackedOutlet />}>
-          <Route path="/" element={<LandingPage />} />
+          {Object.values(landingPaths).map((path) => (
+            <Route key={path} path={path} element={<LandingPage />} />
+          ))}
           <Route path={DOWNLOAD_PATH} element={<DownloadPage />} />
         </Route>
         <Route element={<GuestRoute />}>

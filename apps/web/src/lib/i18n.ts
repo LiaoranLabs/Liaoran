@@ -1,3 +1,4 @@
+import { landingLocale, landingPaths } from "@liaoran/shared/locales/landing";
 import {
   createContext,
   createElement,
@@ -6,6 +7,7 @@ import {
   useMemo,
   type ReactNode,
 } from "react";
+import { useLocation, useNavigate } from "react-router";
 import { translate as translateMessage } from "@/locales";
 import {
   localeLabels,
@@ -31,25 +33,44 @@ export function translate(locale: Locale, key: TranslationKey) {
 }
 
 export function I18nProvider({ children }: { children: ReactNode }) {
-  const locale = useUiStore((state) => state.locale);
-  const setLocale = useUiStore((state) => state.setLocale);
+  const { pathname, search, hash } = useLocation();
+  const navigate = useNavigate();
+  const preference = useUiStore((state) => state.locale);
+  const setPreference = useUiStore((state) => state.setLocale);
+  const pageLocale = landingLocale(pathname);
+  const locale = pageLocale ?? preference;
 
   useEffect(() => {
     document.documentElement.lang = locale;
-    document.title = translate(locale, "brand.documentTitle");
+    document.title = translate(
+      locale,
+      pageLocale ? "landing.hero.title" : "brand.documentTitle",
+    );
+  }, [locale, pageLocale]);
 
-    void persistUserLanguagePreference(locale).catch(() => undefined);
-  }, [locale]);
+  useEffect(() => {
+    if (pageLocale) return;
+    void persistUserLanguagePreference(preference).catch(() => undefined);
+  }, [preference, pageLocale]);
 
   const value = useMemo<I18nContextValue>(
     () => ({
       locale,
       locales: supportedLocales,
       localeLabels,
-      setLocale,
+      setLocale: (next) => {
+        setPreference(next);
+        if (pageLocale) {
+          void persistUserLanguagePreference(next).catch(() => undefined);
+          void navigate(
+            { pathname: landingPaths[next], search, hash },
+            { replace: true },
+          );
+        }
+      },
       t: (key) => translate(locale, key),
     }),
-    [locale, setLocale],
+    [locale, setPreference, pageLocale, navigate, search, hash],
   );
 
   return createElement(I18nContext.Provider, { value }, children);
