@@ -1,41 +1,54 @@
+import { useEmailOtpLogin } from "@liaoran/shared/hooks/use-email-otp-login";
+import type { RegistrationAgreementGate } from "@liaoran/shared/hooks/use-registration-agreement";
 import { router } from "expo-router";
-import {
-  useEmailOtpLogin,
-  type EmailOtpClient,
-  type EmailOtpStep,
-} from "@liaoran/shared/hooks/use-email-otp-login";
+import { ArrowLeft } from "lucide-react-native";
 import {
   ActivityIndicator,
+  Keyboard,
   Pressable,
   Text,
   TextInput,
   View,
 } from "react-native";
-import type { RegistrationAgreementGate } from "@liaoran/shared/hooks/use-registration-agreement";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import Logo from "../../../../logo.svg";
+import { RegistrationAgreementField } from "../components/registration-agreement";
+import { useAndroidBack } from "../hooks/use-android-back";
 import { useI18n } from "../lib/i18n";
 import { singleLineInputStyle } from "../styles/text-metrics";
-import { getMutedPlaceholderTextColor } from "../styles/themes/placeholders";
-import { ThemeConsumer } from "../styles/themes/theme-provider";
+import { useTheme } from "../styles/themes/theme-provider";
 import { POST_LOGIN_ROUTE } from "./route-guard";
 import { sendLoginOtp, verifyLoginOtp } from "./email-auth";
 
-export type EmailAuthStep = EmailOtpStep;
-
-const INPUT_CLASS =
-  "bg-card border border-border rounded-xl px-4 text-foreground";
-const INPUT_METRICS = singleLineInputStyle({ height: 48, fontSize: 16 });
+const INPUT_METRICS = singleLineInputStyle({ height: 52, fontSize: 16 });
+const steps = {
+  email: {
+    title: "login.continueWithEmail",
+    placeholder: "login.email.placeholder",
+    keyboardType: "email-address",
+    autoComplete: "email",
+    submit: "login.continue",
+  },
+  verify: {
+    title: "login.verify.title",
+    placeholder: "login.verify.placeholder",
+    keyboardType: "number-pad",
+    autoComplete: "one-time-code",
+    submit: "login.verify.submit",
+  },
+} as const;
 
 export function EmailAuthForm({
   devVerificationCode,
-  onStepChange,
   agreement,
+  onClose,
 }: {
   devVerificationCode?: string;
-
-  onStepChange?: (step: EmailAuthStep) => void;
   agreement: RegistrationAgreementGate;
+  onClose: () => void;
 }) {
   const { t } = useI18n();
+  const { colors } = useTheme();
   const {
     step,
     email,
@@ -54,112 +67,131 @@ export function EmailAuthForm({
       sendOtp: sendLoginOtp,
       verifyOtp: (email, code) =>
         verifyLoginOtp(email, code, agreement.agreement?.version),
-    } satisfies EmailOtpClient,
+    },
     devVerificationCode,
     onSignedIn: () => router.replace(POST_LOGIN_ROUTE),
-    onStepChange,
   });
-  const error = errorKey ? t(errorKey) : "";
-  const notice = noticeKey ? t(noticeKey) : "";
+  const fields = steps[step];
+  const verifying = step === "verify";
+  const input = verifying ? code : email;
+  const disabled = busy || !input.trim();
+  useAndroidBack(
+    verifying ? backToEmail : onClose,
+    !busy && !agreement.promptOpen,
+  );
 
-  const submitLabel = (label: string) =>
-    busy ? (
-      <ActivityIndicator size="small" color="white" />
-    ) : (
-      <Text className="text-primary-foreground text-base font-medium">
-        {label}
-      </Text>
-    );
+  function submit() {
+    if (disabled) return;
+    Keyboard.dismiss();
+    agreement.run(verifying ? submitVerify : submitEmail);
+  }
 
   return (
-    <View className="w-full gap-3">
-      {error ? (
-        <Text className="text-destructive text-sm text-center">{error}</Text>
-      ) : notice ? (
-        <Text className="text-muted-foreground text-sm text-center">
-          {notice}
-        </Text>
-      ) : null}
-
-      {step === "verify" ? (
-        <>
-          <Text className="text-foreground text-sm font-medium">
-            {t("login.verify.title")}
+    <KeyboardAwareScrollView
+      bottomOffset={88}
+      keyboardShouldPersistTaps="handled"
+      contentContainerStyle={{ alignItems: "center", padding: 24 }}
+    >
+      <View className="w-full max-w-sm gap-4">
+        <Pressable
+          accessibilityRole="button"
+          onPress={onClose}
+          disabled={busy}
+          className="min-h-12 flex-row items-center gap-2 self-start active:opacity-50"
+        >
+          <ArrowLeft size={20} color={colors.foreground} />
+          <Text className="text-foreground text-base">
+            {t("login.otherMethods")}
           </Text>
-          <Text className="text-muted-foreground text-sm">
+        </Pressable>
+        <Logo width={44} height={44} className="mt-4" accessible={false} />
+        <Text
+          accessibilityRole="header"
+          className="text-foreground text-2xl font-bold"
+        >
+          {t(fields.title)}
+        </Text>
+        {verifying && (
+          <Text className="text-muted-foreground text-base">
             {t("login.verify.sentTo").replace("{email}", email)}
           </Text>
-          <ThemeConsumer>
-            {(themeContext) => (
-              <TextInput
-                value={code}
-                onChangeText={setCode}
-                placeholder={t("login.verify.placeholder")}
-                placeholderTextColor={getMutedPlaceholderTextColor(
-                  themeContext?.theme.colors.mutedForeground,
-                )}
-                keyboardType="number-pad"
-                autoComplete="one-time-code"
-                editable={!busy}
-                className={INPUT_CLASS}
-                style={INPUT_METRICS}
-              />
-            )}
-          </ThemeConsumer>
-          {devVerificationCode ? (
-            <Text className="text-muted-foreground text-xs">
-              {t("login.verify.devHint").replace("{code}", devVerificationCode)}
-            </Text>
-          ) : null}
-          <Pressable
-            onPress={() => agreement.run(submitVerify)}
-            disabled={busy || !code.trim()}
-            className="h-12 bg-primary rounded-xl px-4 items-center justify-center"
+        )}
+        <TextInput
+          key={step}
+          accessibilityLabel={t(fields.placeholder)}
+          value={input}
+          onChangeText={verifying ? setCode : setEmail}
+          placeholder={t(fields.placeholder)}
+          placeholderTextColor={colors.mutedForeground}
+          keyboardType={fields.keyboardType}
+          autoComplete={fields.autoComplete}
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoFocus
+          returnKeyType="go"
+          onSubmitEditing={submit}
+          editable={!busy}
+          className="bg-card border border-border rounded-2xl px-4 text-foreground"
+          style={INPUT_METRICS}
+        />
+        {verifying && devVerificationCode && (
+          <Text className="text-muted-foreground text-xs">
+            {t("login.verify.devHint").replace("{code}", devVerificationCode)}
+          </Text>
+        )}
+        {errorKey ? (
+          <Text accessibilityRole="alert" className="text-destructive text-sm">
+            {t(errorKey)}
+          </Text>
+        ) : noticeKey ? (
+          <Text
+            accessibilityLiveRegion="polite"
+            className="text-muted-foreground text-sm"
           >
-            {submitLabel(t("login.verify.submit"))}
-          </Pressable>
-          <View className="flex-row justify-between">
-            <Pressable onPress={resendCode}>
-              <Text className="text-muted-foreground text-xs">
+            {t(noticeKey)}
+          </Text>
+        ) : null}
+        <Pressable
+          accessibilityRole="button"
+          disabled={disabled}
+          onPress={submit}
+          className="min-h-[52px] items-center justify-center rounded-full bg-[#0959bf] px-4 py-3 active:opacity-80 disabled:opacity-50"
+        >
+          {busy ? (
+            <ActivityIndicator size="small" color="white" />
+          ) : (
+            <Text className="text-base font-semibold text-white">
+              {t(fields.submit)}
+            </Text>
+          )}
+        </Pressable>
+        {verifying ? (
+          <View className="flex-row flex-wrap justify-between gap-x-3">
+            <Pressable
+              accessibilityRole="button"
+              disabled={busy}
+              onPress={resendCode}
+              className="min-h-12 justify-center"
+            >
+              <Text className="text-foreground text-sm">
                 {t("login.verify.resend")}
               </Text>
             </Pressable>
-            <Pressable onPress={backToEmail}>
-              <Text className="text-muted-foreground text-xs">
+            <Pressable
+              accessibilityRole="button"
+              disabled={busy}
+              onPress={backToEmail}
+              className="min-h-12 justify-center"
+            >
+              <Text className="text-foreground text-sm">
                 {t("login.verify.back")}
               </Text>
             </Pressable>
           </View>
-        </>
-      ) : (
-        <>
-          <ThemeConsumer>
-            {(themeContext) => (
-              <TextInput
-                value={email}
-                onChangeText={setEmail}
-                placeholder={t("login.email.placeholder")}
-                placeholderTextColor={getMutedPlaceholderTextColor(
-                  themeContext?.theme.colors.mutedForeground,
-                )}
-                keyboardType="email-address"
-                autoCapitalize="none"
-                autoCorrect={false}
-                editable={!busy}
-                className={INPUT_CLASS}
-                style={INPUT_METRICS}
-              />
-            )}
-          </ThemeConsumer>
-          <Pressable
-            onPress={() => agreement.run(submitEmail)}
-            disabled={busy || !email.trim()}
-            className="h-12 bg-primary rounded-xl px-4 items-center justify-center"
-          >
-            {submitLabel(t("login.continue"))}
-          </Pressable>
-        </>
-      )}
-    </View>
+        ) : (
+          <RegistrationAgreementField gate={agreement} />
+        )}
+      </View>
+    </KeyboardAwareScrollView>
   );
 }

@@ -5,7 +5,13 @@ import {
 } from "@liaoran/shared";
 import type { RegistrationAgreementGate } from "@liaoran/shared/hooks/use-registration-agreement";
 import { Check } from "lucide-react-native";
-import { Pressable, Text, View } from "react-native";
+import {
+  Pressable,
+  ScrollView,
+  Text,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { useI18n } from "../lib/i18n";
 import { openLegalDocument } from "../lib/legal";
 import { BottomSheet } from "./bottom-sheet";
@@ -59,7 +65,7 @@ export function RegistrationAgreementField({
     )
     .join("");
   return (
-    <View className="flex-row items-start gap-3 py-2">
+    <View className="flex-row items-start gap-2.5 py-1.5">
       <Pressable
         accessibilityRole="checkbox"
         accessibilityState={{ checked: gate.accepted }}
@@ -68,7 +74,7 @@ export function RegistrationAgreementField({
         className="-m-3 p-3"
       >
         <View
-          className={`mt-0.5 h-5 w-5 items-center justify-center rounded border ${gate.accepted ? "bg-primary border-primary" : "border-border"}`}
+          className={`mt-0.5 h-5 w-5 items-center justify-center rounded border ${gate.accepted ? "bg-primary border-primary" : "border-muted-foreground/75"}`}
         >
           {gate.accepted ? <Check size={14} color="white" /> : null}
         </View>
@@ -88,10 +94,19 @@ export function RegistrationAgreementPrompt({
   gate: RegistrationAgreementGate;
 }) {
   const { t } = useI18n();
+  const { width, height } = useWindowDimensions();
+  const compact = width > height && height < 480;
   if (!gate.agreement) return null;
   return (
     <BottomSheet open={gate.promptOpen} onClose={gate.dismiss}>
-      <View className="gap-4 p-5">
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{
+          gap: compact ? 10 : 16,
+          paddingHorizontal: 20,
+          paddingVertical: compact ? 6 : 20,
+        }}
+      >
         <Text
           accessibilityRole="header"
           className="text-foreground text-lg font-semibold"
@@ -108,27 +123,27 @@ export function RegistrationAgreementPrompt({
           providers={gate.agreement.providers}
           className="text-muted-foreground text-sm leading-6"
         />
-        <View className="gap-3 pt-2">
+        <View className={compact ? "flex-row-reverse gap-3" : "gap-3 pt-2"}>
           <Pressable
             accessibilityRole="button"
             onPress={gate.acceptAndContinue}
-            className="h-12 items-center justify-center rounded-xl bg-primary px-4"
+            className="min-h-12 grow items-center justify-center rounded-full bg-[#0959bf] px-4 py-2"
           >
-            <Text className="text-primary-foreground text-base font-semibold">
+            <Text className="text-center text-white text-base font-semibold">
               {t("login.agreement.continue")}
             </Text>
           </Pressable>
           <Pressable
             accessibilityRole="button"
             onPress={gate.dismiss}
-            className="h-12 items-center justify-center rounded-xl border border-border px-4"
+            className="min-h-12 grow items-center justify-center rounded-full border border-border px-4 py-2"
           >
             <Text className="text-foreground text-base font-medium">
               {t("common.cancel")}
             </Text>
           </Pressable>
         </View>
-      </View>
+      </ScrollView>
     </BottomSheet>
   );
 }

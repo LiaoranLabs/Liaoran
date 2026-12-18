@@ -1,0 +1,9 @@
+{
+  "image": "./assets/icon.png",
+  "imageWidth": 92,
+  "resizeMode": "contain",
+  "backgroundColor": "#fff9ef",
+  "dark": {
+    "backgroundColor": "#101b30"
+  }
+}

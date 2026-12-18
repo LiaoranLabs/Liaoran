@@ -8,6 +8,7 @@ import {
 } from "@liaoran/shared";
 import * as AppleAuthentication from "expo-apple-authentication";
 import { router } from "expo-router";
+import { Mail } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -15,11 +16,9 @@ import {
   Keyboard,
   Platform,
   Pressable,
-  StyleSheet,
   Text,
   View,
 } from "react-native";
-import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -34,10 +33,8 @@ import {
   isNativeAppleSignInAvailable,
   startNativeAppleSignIn,
 } from "../../src/auth/apple-native";
-import {
-  EmailAuthForm,
-  type EmailAuthStep,
-} from "../../src/auth/email-auth-form";
+import { EmailAuthForm } from "../../src/auth/email-auth-form";
+import { Welcome } from "../../src/auth/welcome";
 import { startWebLoginFlow } from "../../src/auth/oauth";
 import { POST_LOGIN_ROUTE } from "../../src/auth/route-guard";
 import { getWebLoginRedirectUrl } from "../../src/auth/web-login";
@@ -47,10 +44,9 @@ import {
 } from "../../src/auth/social-providers";
 import { getSocialProviderButtonStyles } from "../../src/auth/social-provider-button-styles";
 import { SocialProviderLogo } from "../../src/auth/social-provider-logo";
-import { APP_VERSION } from "../../src/lib/app-version";
+import { useLaunchColors } from "../../src/components/launch-screen";
 import { trackPage } from "../../src/lib/analytics";
 import { useI18n } from "../../src/lib/i18n";
-import Logo from "../../../../logo.svg";
 import {
   RegistrationAgreementField,
   RegistrationAgreementPrompt,
@@ -68,23 +64,6 @@ type SubmitFailure = {
 };
 
 const AUTH_MODES_AUTO_RETRY_COOLDOWN_MS = 15_000;
-const LOGIN_LOGO_SIZE = 64;
-
-const SOCIAL_TOGGLE_MS = 220;
-const SOCIAL_LOGIN_BUTTON_FRAME_STYLE = {
-  width: "100%",
-} as const;
-
-const loginStyles = StyleSheet.create({
-  header: { paddingTop: 96 },
-  fill: { flex: 1, width: "100%" },
-  content: {
-    flexGrow: 1,
-    alignItems: "center",
-    paddingHorizontal: 24,
-    paddingBottom: 40,
-  },
-});
 
 interface SocialLoginButtonProps {
   buttonStyles: SocialProviderButtonStyles;
@@ -115,8 +94,9 @@ function SocialLoginButton({
   }
 
   return (
-    <Animated.View style={[SOCIAL_LOGIN_BUTTON_FRAME_STYLE, animatedStyle]}>
+    <Animated.View style={animatedStyle}>
       <Pressable
+        accessibilityRole="button"
         onPress={onPress}
         onPressIn={() => animatePressed(true)}
         onPressOut={() => animatePressed(false)}
@@ -138,6 +118,7 @@ function SocialLoginButton({
 
 export default function Login() {
   const { t } = useI18n();
+  const { backgroundColor, dark } = useLaunchColors();
   const webLoginRedirect =
     Platform.OS === "web" && typeof window !== "undefined"
       ? getWebLoginRedirectUrl(window.location?.origin)
@@ -162,9 +143,7 @@ export default function Login() {
     authModes?.agreement,
     agreementStorage,
   );
-  const [emailAuthStep, setEmailAuthStep] = useState<EmailAuthStep>("email");
-
-  const socialVisibility = useSharedValue(1);
+  const [usingEmail, setUsingEmail] = useState(false);
   const [submitFailure, setSubmitFailure] = useState<SubmitFailure | null>(
     null,
   );
@@ -282,174 +261,118 @@ export default function Login() {
     handleWebOAuthSignIn("apple");
   }
 
-  function handleEmailStepChange(step: EmailAuthStep) {
-    setEmailAuthStep(step);
-  }
-
   const socialProviders = getLoginSocialProviders({
     emailAuth: authModes?.emailAuth,
     nativeAppleAvailable,
     socialProviders: authModes?.socialProviders ?? [],
   });
 
-  const showSocial = !submitting && emailAuthStep === "email";
-
-  useEffect(() => {
-    socialVisibility.value = withTiming(showSocial ? 1 : 0, {
-      duration: SOCIAL_TOGGLE_MS,
-    });
-  }, [showSocial, socialVisibility]);
-
-  const socialBlockStyle = useAnimatedStyle(() => ({
-    opacity: socialVisibility.value,
-  }));
-
-  if (webLoginRedirect) {
+  if (webLoginRedirect || submitting) {
     return (
       <SafeAreaView className="flex-1 bg-background">
-        <AuthProgress />
+        <AuthProgress waitingForCallback={submitting} />
       </SafeAreaView>
     );
   }
 
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={["top", "bottom"]}>
-      {submitting ? <AuthProgress waitingForCallback /> : null}
-      <View className={submitting ? "hidden" : "flex-1"}>
-        <Pressable
-          accessible={false}
-          onPress={Keyboard.dismiss}
-          className="w-full items-center gap-2 px-6"
-          style={loginStyles.header}
-        >
-          <Logo
-            accessibilityLabel={t("login.logoAlt")}
-            className="mb-2"
-            height={LOGIN_LOGO_SIZE}
-            width={LOGIN_LOGO_SIZE}
-          />
-          <Text className="text-foreground text-3xl font-semibold">
-            {t("brand.displayName")}
-          </Text>
-          <Text className="text-muted-foreground text-center text-sm font-semibold">
-            {t("brand.tagline")}
-          </Text>
-        </Pressable>
-
-        <KeyboardAwareScrollView
-          bottomOffset={24}
-          style={loginStyles.fill}
-          contentContainerStyle={loginStyles.content}
-          keyboardShouldPersistTaps="handled"
-        >
-          <View className="mt-8 w-full max-w-sm gap-3">
-            {authModesIsLoading && <ActivityIndicator />}
-            {showAuthModesError && (
-              <View
-                accessibilityRole="alert"
-                accessibilityLiveRegion="polite"
-                className="w-full items-center gap-2"
+    <SafeAreaView className="flex-1" style={{ backgroundColor }}>
+      {usingEmail && authModes?.emailAuth ? (
+        <EmailAuthForm
+          devVerificationCode={authModes.devVerificationCode}
+          agreement={agreement}
+          onClose={() => setUsingEmail(false)}
+        />
+      ) : (
+        <Welcome>
+          {authModesIsLoading && <ActivityIndicator />}
+          {showAuthModesError && (
+            <View
+              accessibilityRole="alert"
+              accessibilityLiveRegion="polite"
+              className="w-full items-center gap-2"
+            >
+              <Text className="text-destructive text-sm text-center">
+                {t("login.error.authModesUnavailable")}
+              </Text>
+              <Pressable
+                onPress={() => void refetchAuthModes()}
+                disabled={authModesIsRefetching}
+                accessibilityRole="button"
+                className="min-h-12 flex-row items-center gap-2 rounded-full border border-border bg-card px-6"
               >
-                <Text className="text-destructive text-sm text-center">
-                  {t("login.error.authModesUnavailable")}
+                {authModesIsRefetching && <ActivityIndicator size="small" />}
+                <Text className="text-foreground text-base font-medium">
+                  {t("login.retry")}
                 </Text>
-                <Pressable
-                  onPress={() => void refetchAuthModes()}
-                  disabled={authModesIsRefetching}
-                  accessibilityRole="button"
-                  className="flex-row items-center gap-2 rounded-md border border-border bg-card px-3 py-2"
-                >
-                  {authModesIsRefetching ? (
-                    <ActivityIndicator size="small" />
-                  ) : null}
-                  <Text className="text-foreground text-sm font-medium">
-                    try again
-                  </Text>
-                </Pressable>
-              </View>
-            )}
-            {submitFailure ? (
-              <AuthErrorAlert
-                failure={submitFailure.reason}
-                provider={submitFailure.provider}
-                onRetryApple={handleRetryAppleSignIn}
-              />
-            ) : null}
-
-            {authModes?.emailAuth && (
-              <EmailAuthForm
-                devVerificationCode={authModes.devVerificationCode}
-                agreement={agreement}
-                onStepChange={handleEmailStepChange}
-              />
-            )}
-
-            {socialProviders.length > 0 ? (
-              <Animated.View
-                style={socialBlockStyle}
-                pointerEvents={showSocial ? "auto" : "none"}
-                className="w-full gap-3"
-              >
-                {authModes?.emailAuth ? (
-                  <View className="flex-row items-center gap-3 py-1">
-                    <View className="bg-border h-px flex-1" />
-                    <Text className="text-muted-foreground text-xs">
-                      {t("login.or")}
-                    </Text>
-                    <View className="bg-border h-px flex-1" />
-                  </View>
-                ) : null}
-                {socialProviders.map((provider) => {
-                  if (
-                    shouldUseNativeAppleSignIn(provider, { nativeAppleAvailable })
-                  ) {
-                    return (
-                      <AppleAuthentication.AppleAuthenticationButton
-                        key={provider}
-                        buttonType={
-                          AppleAuthentication.AppleAuthenticationButtonType
-                            .CONTINUE
-                        }
-                        buttonStyle={
-                          AppleAuthentication.AppleAuthenticationButtonStyle.BLACK
-                        }
-                        cornerRadius={12}
-                        onPress={handleNativeAppleSignIn}
-                        style={{
-                          width: "100%",
-                          height: 48,
-                        }}
-                      />
-                    );
+              </Pressable>
+            </View>
+          )}
+          {submitFailure && (
+            <AuthErrorAlert
+              failure={submitFailure.reason}
+              provider={submitFailure.provider}
+              onRetryApple={handleRetryAppleSignIn}
+            />
+          )}
+          {authModes?.emailAuth && (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                setSubmitFailure(null);
+                setUsingEmail(true);
+              }}
+              className="min-h-[52px] flex-row items-center justify-center gap-2.5 rounded-full bg-[#0959bf] px-4 py-3 active:opacity-80"
+            >
+              <Mail size={20} color="white" strokeWidth={2} />
+              <Text className="shrink text-center text-base font-semibold text-white">
+                {t("login.continueWithEmail")}
+              </Text>
+            </Pressable>
+          )}
+          {authModes &&
+            socialProviders.map((provider) => {
+              if (
+                shouldUseNativeAppleSignIn(provider, { nativeAppleAvailable })
+              ) {
+                return (
+                  <AppleAuthentication.AppleAuthenticationButton
+                    key={provider}
+                    buttonType={
+                      AppleAuthentication.AppleAuthenticationButtonType.CONTINUE
+                    }
+                    buttonStyle={
+                      dark
+                        ? AppleAuthentication.AppleAuthenticationButtonStyle
+                            .WHITE
+                        : AppleAuthentication.AppleAuthenticationButtonStyle
+                            .BLACK
+                    }
+                    cornerRadius={26}
+                    onPress={handleNativeAppleSignIn}
+                    style={{ width: "100%", height: 52 }}
+                  />
+                );
+              }
+              const buttonStyles = getSocialProviderButtonStyles(provider);
+              return (
+                <SocialLoginButton
+                  key={provider}
+                  provider={provider}
+                  buttonStyles={buttonStyles}
+                  label={
+                    buttonStyles.labelKey
+                      ? t(buttonStyles.labelKey)
+                      : `Continue with ${provider}`
                   }
-                  const buttonStyles = getSocialProviderButtonStyles(provider);
-                  const label = buttonStyles.labelKey
-                    ? t(buttonStyles.labelKey)
-                    : `Continue with ${provider}`;
-                  return (
-                    <SocialLoginButton
-                      key={provider}
-                      provider={provider}
-                      label={label}
-                      buttonStyles={buttonStyles}
-                      onPress={() => handleWebOAuthSignIn(provider)}
-                    />
-                  );
-                })}
-              </Animated.View>
-            ) : null}
-            {authModes && emailAuthStep === "email" ? (
-              <RegistrationAgreementField gate={agreement} />
-            ) : null}
-          </View>
-        </KeyboardAwareScrollView>
-        <RegistrationAgreementPrompt gate={agreement} />
-      </View>
-      <View pointerEvents="none" className="absolute bottom-6 right-6">
-        <Text className="text-muted-foreground text-xs opacity-60">
-          {APP_VERSION}
-        </Text>
-      </View>
+                  onPress={() => handleWebOAuthSignIn(provider)}
+                />
+              );
+            })}
+          <RegistrationAgreementField gate={agreement} />
+        </Welcome>
+      )}
+      <RegistrationAgreementPrompt gate={agreement} />
     </SafeAreaView>
   );
 }

@@ -1,10 +1,9 @@
 import type { TranslationKey } from "../locales";
 
 const BASE_BUTTON_CLASS_NAME =
-  "min-h-12 w-full flex-row items-center justify-center rounded-xl border px-4 py-3";
-const BASE_CONTENT_CLASS_NAME =
-  "w-56 flex-row items-center justify-start gap-3";
-const BASE_TEXT_CLASS_NAME = "flex-1 text-left text-base font-semibold";
+  "min-h-[52px] w-full flex-row items-center justify-center rounded-full border px-4 py-3";
+const BASE_CONTENT_CLASS_NAME = "flex-row items-center justify-center gap-2.5";
+const BASE_TEXT_CLASS_NAME = "shrink text-center text-base font-semibold";
 const BASE_LOGO_CLASS_NAME = "h-6 w-6 shrink-0 items-center justify-center";
 
 export type SocialProviderButtonConfig = {

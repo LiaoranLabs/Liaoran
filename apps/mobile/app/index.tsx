@@ -36,9 +36,10 @@ export default function Index() {
     window.location.replace(externalHref);
   }, [externalHref]);
 
-  if (destination.type === "loading" || destination.type === "external") {
-    return <LaunchScreen />;
-  }
-
-  return <Redirect href={destination.href} />;
+  return (
+    <>
+      <LaunchScreen />
+      {destination.type === "internal" && <Redirect href={destination.href} />}
+    </>
+  );
 }

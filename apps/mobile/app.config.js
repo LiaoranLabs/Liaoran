@@ -58,18 +58,7 @@ module.exports = {
           ]
         : []),
       "expo-router",
-      [
-        "expo-splash-screen",
-        {
-          image: "./assets/icon.png",
-          imageWidth: 96,
-          resizeMode: "contain",
-          backgroundColor: "#ffffff",
-          dark: {
-            backgroundColor: "#0f1011",
-          },
-        },
-      ],
+      ["expo-splash-screen", require("./assets/splash.json")],
       "expo-secure-store",
       "expo-notifications",
       "expo-apple-authentication",
