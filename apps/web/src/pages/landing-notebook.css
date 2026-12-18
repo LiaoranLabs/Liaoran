@@ -1,0 +1,458 @@
+.landing-demo {
+  position: relative;
+  container-type: inline-size;
+  aspect-ratio: 10 / 9;
+  width: 100%;
+  isolation: isolate;
+  user-select: none;
+  color: var(--ink);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.notebook {
+  --rule: #d6e2f2;
+  --timestamp: #52698b;
+  --completed: #60738f;
+  position: absolute;
+  inset: 9% 15% 9% 14%;
+  transform: rotate(-5deg);
+}
+
+.notebook::before,
+.notebook::after,
+.notebook-paper {
+  position: absolute;
+  inset: 0;
+  border-radius: 2.4cqw;
+}
+
+.notebook::before {
+  content: "";
+  transform: translate(1.6cqw, 1.9cqw) rotate(2.5deg);
+  background: #1774db;
+  box-shadow:
+    0 0.66cqw #09469a,
+    0 3.5cqw 6cqw #293a5926;
+}
+.notebook::after {
+  content: "";
+  transform: translate(0.25cqw, 0.7cqw) rotate(0.8deg);
+  background: #fffefa;
+  box-shadow:
+    0 0.2cqw #b0b8be,
+    0.2cqw 0.6cqw #fff,
+    0.2cqw 0.75cqw #ced3d5,
+    0.6cqw 1cqw 1cqw #14284945;
+}
+
+.notebook-paper {
+  z-index: 1;
+  padding: 8.6cqw 5.75cqw 0;
+  background: linear-gradient(110deg, #fffefa, #fff 40%, #fffcf4);
+  border: 1px solid #152b491a;
+  box-shadow: 0 0.6cqw 1cqw #182f5214;
+}
+
+.dark .notebook {
+  --rule: #46627f;
+  --timestamp: #b6cbe5;
+  --completed: #adbed2;
+  color: #ecf5ff;
+}
+.dark .notebook-paper {
+  background: linear-gradient(130deg, #243e61, #193457);
+  border-color: #436287;
+}
+.dark .notebook::after {
+  background: #324766;
+  box-shadow:
+    0 0.25cqw #6486b2,
+    0.2cqw 0.6cqw #40597b,
+    0.2cqw 0.75cqw #556d8f;
+}
+
+.notebook-rings {
+  position: absolute;
+  left: 8%;
+  top: -3.65cqw;
+  width: 84%;
+  display: flex;
+  justify-content: space-between;
+}
+
+.notebook-rings i {
+  position: relative;
+  width: 1.65cqw;
+  height: 6.6cqw;
+  border-radius: 1cqw;
+  background: linear-gradient(
+    #6e7783,
+    #dce1e3 14%,
+    #9ba8b4 25%,
+    #344156 46%,
+    #142744 94%
+  );
+  box-shadow:
+    inset 0.16cqw 0 0.34cqw #253a58a6,
+    0.28cqw 0.2cqw 0.45cqw #20314a45;
+}
+.notebook-rings i::before {
+  position: absolute;
+  content: "";
+  inset: 4.65cqw -0.6cqw -0.66cqw;
+  background: #112443;
+  border-radius: 50%;
+  z-index: -1;
+}
+
+.notebook-title {
+  display: flex;
+  align-items: center;
+  gap: 2.8cqw;
+  padding-bottom: 3.3cqw;
+  border-bottom: 0.28cqw solid var(--rule);
+}
+.notebook-title .landing-display {
+  font-size: 7cqw;
+}
+.notebook-title span + span {
+  color: var(--timestamp);
+  font-size: 2.7cqw;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+.notebook-title .notebook-complete {
+  color: #067657;
+  background: #d9f8e7;
+  padding: 0.45cqw 1.4cqw;
+  border-radius: 2cqw;
+}
+
+.notebook-tasks button {
+  display: flex;
+  width: 100%;
+  height: 11.9cqw;
+  align-items: center;
+  gap: 2.5cqw;
+  border-bottom: 1px solid var(--rule);
+  font-size: 3.55cqw;
+  text-align: left;
+  font-weight: 550;
+}
+
+.notebook-tasks time {
+  margin-left: auto;
+  color: var(--timestamp);
+  font-size: 2.83cqw;
+  font-variant-numeric: tabular-nums;
+  font-weight: 460;
+}
+
+.notebook-check {
+  display: grid;
+  place-items: center;
+  width: 4.6cqw;
+  height: 4.6cqw;
+  border: 0.32cqw solid #9db2cc;
+  border-radius: 50%;
+  transition:
+    background-color 0.2s,
+    border-color 0.2s,
+    transform 0.2s;
+}
+
+.notebook-check svg {
+  color: white;
+  width: 80%;
+  height: 80%;
+  transform: scale(0);
+  transition: transform 0.22s cubic-bezier(0.2, 1.8, 0.44, 1);
+}
+
+.notebook-tasks button:hover .notebook-check {
+  border-color: #1267ca;
+  transform: scale(1.1);
+}
+.notebook-tasks [aria-checked="true"] .notebook-check {
+  background: #1469cc;
+  border-color: #1469cc;
+}
+.notebook-tasks [aria-checked="true"] svg {
+  transform: scale(1);
+}
+.notebook-label {
+  position: relative;
+}
+.notebook-label::after {
+  position: absolute;
+  content: "";
+  width: 105%;
+  height: 0.32cqw;
+  top: 52%;
+  left: -2%;
+  background: var(--completed);
+  transform: scaleX(0) rotate(-1deg);
+  transform-origin: left;
+  transition: transform 0.25s;
+}
+.notebook-tasks [aria-checked="true"] .notebook-label {
+  color: var(--completed);
+}
+.notebook-tasks [aria-checked="true"] .notebook-label::after {
+  transform: scaleX(1) rotate(-1deg);
+}
+
+.notebook-sketch {
+  position: absolute;
+  top: 1.2%;
+  right: 1.1%;
+  padding: 2.8cqw 1.2cqw 1cqw;
+  width: 23cqw;
+  height: 22.5cqw;
+  border-radius: 0.5cqw 0.5cqw 1.3cqw 0.45cqw;
+  background: linear-gradient(135deg, #fff0aa, #ffdb67 95%);
+  transform: rotate(10deg);
+  box-shadow:
+    0.6cqw 1.25cqw 2cqw #6c501a24,
+    0 0.2cqw 0.3cqw #6c501a14;
+  pointer-events: none;
+}
+
+.notebook-sketch::after {
+  content: "";
+  position: absolute;
+  left: 23%;
+  top: -1.8cqw;
+  width: 54%;
+  height: 4cqw;
+  background: #f2e1b6c9;
+  border-inline: 0.2cqw dashed #e1cb93;
+  transform: rotate(-6deg);
+}
+
+.notebook-pencil {
+  position: absolute;
+  left: 8%;
+  bottom: 8%;
+  width: 3.75cqw;
+  height: 43cqw;
+  transform: rotate(21deg);
+  filter: drop-shadow(0.4cqw 0.9cqw 0.65cqw #51361f44);
+  pointer-events: none;
+}
+
+.notebook-pencil i {
+  display: block;
+  height: 100%;
+  border-radius: 0.7cqw 0.7cqw 0 0;
+  background: linear-gradient(90deg, #f5a827 28%, #ffda59 28% 70%, #d78210 70%);
+  clip-path: polygon(0 0, 100% 0, 100% 85%, 50% 100%, 0 85%);
+}
+
+.notebook-pencil i::before,
+.notebook-pencil i::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 20%;
+  background:
+    linear-gradient(90deg, #631c241f, #fff5 42%, #47291333 90%),
+    linear-gradient(
+      #ea857f 55%,
+      #738090 56%,
+      #e7e9ed 64%,
+      #a1b0bd 76%,
+      #d3dadf 81%,
+      #8e9ba7
+    );
+  border-bottom: 0.3cqw solid #727a88;
+}
+
+.notebook-pencil i::after {
+  inset: auto 0 0;
+  height: 16%;
+  background:
+    linear-gradient(90deg, #a0502940, transparent 50%, #86432c40),
+    linear-gradient(#ffe0b9 68%, #283549 68%);
+  clip-path: polygon(
+    0 6%,
+    18% 0,
+    34% 6%,
+    50% 0,
+    67% 6%,
+    82% 0,
+    100% 6%,
+    100% 100%,
+    0 100%
+  );
+  border: 0;
+}
+
+.notebook-prompt {
+  position: absolute;
+  right: 1.7%;
+  bottom: 4%;
+  width: 65%;
+  min-height: 17cqw;
+  padding: 2.4cqw 3cqw;
+  display: flex;
+  align-items: center;
+  gap: 2.4cqw;
+  text-align: left;
+  transform: rotate(4deg);
+  border-radius: 2.6cqw;
+  background: linear-gradient(138deg, #eaf5ff, #c6e2ff);
+  box-shadow:
+    0 0.35cqw 0.6cqw #17386916,
+    0 1.5cqw 3cqw #17386923,
+    inset 0 0 0 1px #fff9;
+  transition: transform 0.25s ease-out;
+}
+.notebook-prompt:hover {
+  transform: translateY(-0.8cqw) rotate(2deg);
+}
+.notebook-prompt span span {
+  font-weight: 600;
+  font-size: 2.54cqw;
+  color: #145597;
+}
+.notebook-prompt strong {
+  display: block;
+  font-weight: 620;
+  font-size: 3.22cqw;
+  margin-top: 0.4cqw;
+}
+.notebook-prompt > span {
+  line-height: 1.28;
+}
+.notebook-send {
+  margin-left: auto;
+  width: 6.55cqw;
+  height: 6.55cqw;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  background: #0b5bc8;
+  color: white;
+  border-radius: 50%;
+}
+.notebook-send svg {
+  width: 56%;
+  height: 56%;
+}
+.notebook-star {
+  position: relative;
+  display: block;
+  width: 8.4cqw;
+  aspect-ratio: 1;
+  flex-shrink: 0;
+}
+.notebook-star svg {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+}
+.notebook-star svg + svg {
+  overflow: visible;
+  display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .notebook-sketch {
+    animation: notebook-stick 0.55s 0.16s cubic-bezier(0.2, 0.8, 0.35, 1)
+      backwards;
+  }
+  .notebook-prompt {
+    animation: notebook-stick 0.6s 0.32s cubic-bezier(0.2, 0.8, 0.35, 1)
+      backwards;
+  }
+  .notebook-complete {
+    animation: notebook-finish 0.4s ease-out;
+  }
+  .notebook-star svg + svg {
+    display: block;
+    animation: notebook-trace 1.85s linear both;
+  }
+  .notebook-star path[pathLength] {
+    stroke-dasharray: 1;
+    animation: notebook-line 1.6s linear both;
+  }
+  .notebook-star path[fill="#006cb8"] {
+    animation: notebook-glint 2.4s ease-out;
+  }
+  .notebook-tasks {
+    animation: notebook-next 0.38s ease-out;
+  }
+}
+@keyframes notebook-stick {
+  from {
+    opacity: 0;
+    translate: 0 -3cqw;
+    rotate: 4deg;
+  }
+}
+@keyframes notebook-finish {
+  45% {
+    transform: scale(1.18) rotate(-7deg);
+  }
+}
+@keyframes notebook-next {
+  from {
+    opacity: 0;
+    transform: translateY(1.5cqw);
+  }
+}
+@keyframes notebook-line {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes notebook-trace {
+  0%,
+  87% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes notebook-glint {
+  63% {
+    fill: #006cb8;
+  }
+  77% {
+    fill: #3bb4ff;
+  }
+}
+
+@media (max-width: 799px) {
+  .landing-demo {
+    width: min(104%, 29rem);
+    justify-self: center;
+  }
+  .notebook-tasks button {
+    font-size: 3.95cqw;
+  }
+  .notebook-tasks time,
+  .notebook-title span + span {
+    font-size: 3.3cqw;
+  }
+  .notebook-check {
+    width: 5cqw;
+    height: 5cqw;
+  }
+  .notebook-prompt {
+    width: 67%;
+    padding-block: 2.25cqw;
+  }
+  .notebook-prompt span span {
+    font-size: 2.95cqw;
+  }
+  .notebook-prompt strong {
+    font-size: 3.5cqw;
+  }
+}

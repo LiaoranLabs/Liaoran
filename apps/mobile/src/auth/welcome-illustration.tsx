@@ -1,4 +1,5 @@
-import { Check, Coffee, Mail, TrainFront } from "lucide-react-native";
+import { demoTasks } from "@liaoran/shared/locales/landing";
+import { ChartLine, Check, MapPinned, NotebookPen } from "lucide-react-native";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, {
@@ -18,9 +19,9 @@ import { WelcomeStar } from "./welcome-star";
 
 const notes = [
   {
-    label: "mobile.welcome.coffee",
-    time: "08:30",
-    Icon: Coffee,
+    ...demoTasks.markets,
+    topic: "mobile.welcome.markets",
+    Icon: ChartLine,
     paper: "#ffe59a",
     ink: "#a45c03",
     x: 75,
@@ -29,9 +30,9 @@ const notes = [
     arc: 16,
   },
   {
-    label: "mobile.welcome.mail",
-    time: "10:00",
-    Icon: Mail,
+    ...demoTasks.meeting,
+    topic: "mobile.welcome.meeting",
+    Icon: NotebookPen,
     paper: "#c3dcff",
     ink: "#095cb2",
     x: 284,
@@ -40,9 +41,9 @@ const notes = [
     arc: -6,
   },
   {
-    label: "mobile.welcome.train",
-    time: "14:00",
-    Icon: TrainFront,
+    ...demoTasks.weekend,
+    topic: "mobile.welcome.weekend",
+    Icon: MapPinned,
     paper: "#bfead5",
     ink: "#0e755d",
     x: 78,
@@ -65,7 +66,9 @@ function Note({
   progress: SharedValue<number>;
 }) {
   const { t, locale } = useI18n();
-  const { x, y, angle, arc, Icon, ink, paper, label, time } = notes[index];
+  const { x, y, angle, arc, Icon, ink, paper, topic, label, time } =
+    notes[index];
+  const fontSize = locale === "en" ? 13 : 17;
   const top = rowTop(index);
   const arrival = useDerivedValue(() =>
     interpolate(
@@ -99,11 +102,14 @@ function Note({
     transform: [{ translateX: -26 * arrival.value }],
   }));
   const caption = useAnimatedStyle(() => ({
-    transform: [{ translateY: -10 * (1 - arrival.value ** 3) }],
+    opacity: interpolate(arrival.value, [0.24, 0.5], [1, 0], "clamp"),
+  }));
+  const task = useAnimatedStyle(() => ({
+    opacity: interpolate(arrival.value, [0.5, 0.85], [0, 1], "clamp"),
   }));
   const stamp = useAnimatedStyle(() => ({
     transform: [
-      { translateX: 85 * (1 - (1 - arrival.value) ** 2) },
+      { translateX: 94 * (1 - (1 - arrival.value) ** 2) },
       { translateY: 11 * (1 - arrival.value ** 3) },
     ],
   }));
@@ -132,12 +138,15 @@ function Note({
           allowFontScaling={false}
           numberOfLines={1}
           adjustsFontSizeToFit
-          style={[
-            styles.task,
-            caption,
-            { fontSize: locale === "en" ? 13 : 17 },
-            checked && styles.done,
-          ]}
+          style={[styles.label, styles.topic, { fontSize }, caption]}
+        >
+          {t(topic)}
+        </Animated.Text>
+        <Animated.Text
+          allowFontScaling={false}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          style={[styles.label, { fontSize }, task, checked && styles.done]}
         >
           {t(label)}
         </Animated.Text>
@@ -333,7 +342,13 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#ffffffbb",
   },
-  task: { fontWeight: "600", color: "#132c4c", maxWidth: 84 },
+  label: { fontWeight: "600", color: "#132c4c", maxWidth: 114 },
+  topic: {
+    position: "absolute",
+    left: 39,
+    maxWidth: 84,
+    transform: [{ translateY: -10 }],
+  },
   time: {
     position: "absolute",
     left: 119,
@@ -341,7 +356,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontVariant: ["tabular-nums"],
   },
-  done: { opacity: 0.5, textDecorationLine: "line-through" },
+  done: { color: "#60738f", textDecorationLine: "line-through" },
   check: {
     position: "absolute",
     left: 24,
