@@ -1045,6 +1045,8 @@ export const messageKeys = [
   "workspace.share",
   "workspace.shareCreate",
   "workspace.shareAction",
+  "workspace.shareMessage",
+  "workspace.shareMessageHint",
   "workspace.sharePreparing",
   "workspace.shareCopied",
   "workspace.shareFailed",

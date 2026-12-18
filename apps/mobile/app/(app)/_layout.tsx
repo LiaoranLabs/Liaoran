@@ -5,6 +5,7 @@ import { useAppAuthStatus } from "../../src/auth/use-app-auth-status";
 import { LaunchScreen } from "../../src/components/launch-screen";
 import { RuntimeLoadingOverlay } from "../../src/components/runtime-loading-overlay";
 import { TaskWorkspace } from "../../src/components/task-workspace";
+import { getStackScreenOptions } from "../../src/lib/navigation";
 import { useSpaceEpoch } from "../../src/stores/space-store";
 import { ThemeConsumer } from "../../src/styles/themes/theme-provider";
 import type { Theme } from "../../src/styles/themes/colors";
@@ -25,19 +26,12 @@ export default function AppLayout() {
 function ThemedAppLayout({ theme }: { theme: Theme }) {
   const status = useAppAuthStatus();
   const epoch = useSpaceEpoch();
-  const bg = theme.colors.background;
   if (status === "checking") return <LaunchScreen />;
   if (status === "signed-out") return <Redirect href={ROOT_LOGIN_ROUTE} />;
   return (
     <Fragment key={epoch}>
       <TaskWorkspace>
-        <Stack
-          screenOptions={{
-            headerShown: false,
-            statusBarStyle: theme.statusBarStyle,
-            contentStyle: { backgroundColor: bg },
-          }}
-        >
+        <Stack screenOptions={getStackScreenOptions(theme)}>
           <Stack.Screen name="tasks/[id]" options={{ animation: "none" }} />
           <Stack.Screen
             name="capture"

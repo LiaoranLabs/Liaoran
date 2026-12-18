@@ -1378,6 +1378,9 @@ export const en: TranslationDictionary = {
   "workspace.share": "Share link",
   "workspace.shareCreate": "Create share link",
   "workspace.shareAction": "Share",
+  "workspace.shareMessage": "Message (optional)",
+  "workspace.shareMessageHint":
+    "Sent messages remain visible after you stop sharing.",
   "workspace.sharePreparing": "Preparing share link…",
   "workspace.shareCopied": "Share link copied",
   "workspace.shareFailed": "Couldn't share this file.",

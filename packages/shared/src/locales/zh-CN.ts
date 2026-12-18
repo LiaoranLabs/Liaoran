@@ -1327,6 +1327,8 @@ export const zhCN: TranslationDictionary = {
   "workspace.share": "分享链接",
   "workspace.shareCreate": "创建分享链接",
   "workspace.shareAction": "分享",
+  "workspace.shareMessage": "分享文字（可选）",
+  "workspace.shareMessageHint": "停止分享后，已发送的文字仍会保留。",
   "workspace.sharePreparing": "正在生成分享链接…",
   "workspace.shareCopied": "已复制分享链接",
   "workspace.shareFailed": "无法分享该文件。",

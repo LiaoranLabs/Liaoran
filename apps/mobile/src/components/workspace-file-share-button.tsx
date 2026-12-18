@@ -3,10 +3,13 @@ import { CircleHelp, Copy, Link2, Share2, Unlink, X } from "lucide-react-native"
 import { useState } from "react";
 import {
   ActivityIndicator,
+  Keyboard,
+  Platform,
   Pressable,
   ScrollView,
   Share,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { confirmDestructive, showAlert } from "../lib/alerts";
@@ -94,6 +97,7 @@ export function WorkspaceFileShareButton({
         <ScrollView
           style={{ flexShrink: 1, minHeight: 0 }}
           contentContainerClassName="gap-4 p-4"
+          keyboardShouldPersistTaps="handled"
         >
           <FileShareOptions
             status={shareStatus}
@@ -210,6 +214,7 @@ function FileShareOptions({
   if (status.data?.share)
     return (
       <SharedLinkActions
+        key={status.data.share.id}
         url={status.data.share.url}
         fileName={fileName}
         disabled={busy}
@@ -257,6 +262,8 @@ function SharedLinkActions({
   onStop: () => void;
 }) {
   const { t } = useI18n();
+  const [draft, setDraft] = useState<string>();
+  const text = draft ?? fileName;
 
   async function copyLink() {
     try {
@@ -269,7 +276,13 @@ function SharedLinkActions({
 
   async function shareLink() {
     try {
-      await Share.share({ message: url, title: fileName, url });
+      Keyboard.dismiss();
+      const message = text.trim();
+      await Share.share(
+        Platform.OS === "web"
+          ? { message, url }
+          : { message: message ? `${message}\n\n${url}` : url },
+      );
     } catch (error) {
       showAlert(t("workspace.shareFailed"), errorMessage(error));
     }
@@ -277,41 +290,59 @@ function SharedLinkActions({
 
   return (
     <View className="gap-4">
-      <View className="min-w-0 flex-row rounded-lg bg-muted px-3 py-3">
+      <View className="gap-2">
+        <Text className="text-sm font-medium text-foreground">
+          {t("workspace.shareMessage")}
+        </Text>
+        <TextInput
+          accessibilityLabel={t("workspace.shareMessage")}
+          multiline
+          textAlignVertical="top"
+          editable={!disabled}
+          value={text}
+          onChangeText={setDraft}
+          className="min-h-20 max-h-36 rounded-lg border border-border px-3 py-2 text-sm text-foreground"
+        />
+      </View>
+      <View className="min-w-0 flex-row items-center gap-2 rounded-lg bg-muted pl-3 pr-1">
         <Text
           selectable
           numberOfLines={1}
           ellipsizeMode="middle"
           className="min-w-0 flex-1 text-xs text-foreground"
-          style={{ fontFamily: "Menlo, Courier New, monospace", lineHeight: 16 }}
+          style={{
+            fontFamily: "Menlo, Courier New, monospace",
+            lineHeight: 16,
+          }}
         >
           {url}
         </Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ disabled }}
+          disabled={disabled}
+          onPress={() => void copyLink()}
+          className="min-h-11 flex-row items-center gap-1.5 rounded-lg px-2 active:opacity-70 disabled:opacity-50"
+        >
+          <UiIcon as={Copy} className="text-primary" size={16} />
+          <Text className="text-sm font-medium text-primary">
+            {t("workspace.copyShareLink")}
+          </Text>
+        </Pressable>
       </View>
       <Text className="text-xs text-muted-foreground">
         {t("workspace.shareSecurityHint")}
+        {text.trim() ? ` ${t("workspace.shareMessageHint")}` : null}
       </Text>
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ disabled }}
         disabled={disabled}
-        onPress={() => void copyLink()}
+        onPress={() => void shareLink()}
         className="min-h-11 flex-row items-center justify-center gap-2 rounded-lg bg-primary px-3 py-2.5 active:opacity-80 disabled:opacity-50"
       >
-        <UiIcon as={Copy} className="text-primary-foreground" size={16} />
+        <UiIcon as={Share2} className="text-primary-foreground" size={16} />
         <Text className="shrink text-sm font-medium text-primary-foreground">
-          {t("workspace.copyShareLink")}
-        </Text>
-      </Pressable>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ disabled }}
-        disabled={disabled}
-        onPress={() => void shareLink()}
-        className="min-h-11 flex-row items-center justify-center gap-2 rounded-lg border border-border px-3 py-2.5 active:bg-muted disabled:opacity-50"
-      >
-        <UiIcon as={Share2} className="text-foreground" size={16} />
-        <Text className="shrink text-sm font-medium text-foreground">
           {t("workspace.shareAction")}
         </Text>
       </Pressable>

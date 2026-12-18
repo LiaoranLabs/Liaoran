@@ -19,6 +19,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { TaskSwipeRevealOverlay } from "../src/components/task-row";
 import { queryClient } from "../src/query-client";
 import { I18nProvider } from "../src/lib/i18n";
+import { getStackScreenOptions } from "../src/lib/navigation";
 import { localDb, offlineRuntime } from "../src/offline/runtime";
 import {
   ThemeConsumer,
@@ -61,13 +62,7 @@ function ThemedRootLayout({ theme }: { theme: Theme }) {
           <KeyboardProvider>
             <QueryClientProvider client={queryClient}>
               <LocalFirstProvider value={localFirstContext}>
-                <Stack
-                  screenOptions={{
-                    headerShown: false,
-                    statusBarStyle: theme.statusBarStyle,
-                    contentStyle: { backgroundColor: bg },
-                  }}
-                >
+                <Stack screenOptions={getStackScreenOptions(theme)}>
                   <Stack.Screen name="index" />
                   <Stack.Screen
                     name="(auth)/login"
