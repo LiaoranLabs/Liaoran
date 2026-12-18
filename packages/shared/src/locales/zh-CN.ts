@@ -500,7 +500,7 @@ export const zhCN: TranslationDictionary = {
   "landing.hero.subtitle": "一个 Todo List App",
   "landing.hero.secondaryCta": "看看对比",
   "landing.hero.appStoreCta": "在 App Store 下载",
-  "landing.download.title": "已上架 App Store 与 Google Play",
+  "landing.download.title": "下载",
   "landing.download.qrCaption": "用手机相机扫码下载",
   "download.browser.title": "请在浏览器中打开下载",
   "download.browser.body":

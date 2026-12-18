@@ -514,7 +514,7 @@ export const en: TranslationDictionary = {
   "landing.hero.subtitle": "Yet Another TODO List App",
   "landing.hero.secondaryCta": "Compare Liaoran",
   "landing.hero.appStoreCta": "Download on the App Store",
-  "landing.download.title": "Available on the App Store and Google Play",
+  "landing.download.title": "Download",
   "landing.download.qrCaption": "Scan with your phone camera",
   "download.browser.title": "Open in your browser to download",
   "download.browser.body":
