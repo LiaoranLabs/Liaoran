@@ -98,7 +98,7 @@ const ready = (c: RouteCtx, user: { id: string }, db: TenantDb) =>
 const runtimeOf = async (c: RouteCtx, row: SandboxRow | null, sandboxKey: string) =>
   row
     ? sandboxRuntime(c.env, sandboxKey)
-    : { status: "none" as const, activeInstanceType: null };
+    : { status: "none" as const, activeInstanceType: null, activeDiskGb: null };
 
 sandboxRouter.get(
   "/",

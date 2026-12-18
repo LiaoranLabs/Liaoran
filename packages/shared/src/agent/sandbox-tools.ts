@@ -70,6 +70,7 @@ export interface SandboxStatus {
   status: "none" | "starting" | "running" | "stopping" | "stopped";
   instanceType: SandboxInstanceType;
   activeInstanceType: SandboxInstanceType | null;
+  activeDiskGb: number | null;
   hasSnapshot: boolean;
   lastUsedAt: string | null;
   progress?: SandboxStartProgress;

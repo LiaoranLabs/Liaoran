@@ -116,6 +116,7 @@ export function sandboxPerformanceSettings(
   else if (locked) hint = "sandbox.performance.locked";
   const option = (value: SandboxInstanceType) => {
     const { vcpu, memoryGib, diskGb } = SANDBOX_INSTANCES[value];
+    const activeDiskGb = value === status.activeInstanceType ? status.activeDiskGb : null;
     return {
       value,
       checked: value === selected,
@@ -127,7 +128,7 @@ export function sandboxPerformanceSettings(
         formatTranslation(locale, "sandbox.performance.memory", {
           amount: memoryGib < 1 ? `${memoryGib * 1024} MiB` : `${memoryGib} GiB`,
         }),
-        formatTranslation(locale, "sandbox.performance.disk", { amount: `${diskGb} GB` }),
+        formatTranslation(locale, "sandbox.performance.disk", { amount: `${activeDiskGb ?? diskGb} GB` }),
       ],
     };
   };

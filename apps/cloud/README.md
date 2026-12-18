@@ -624,23 +624,26 @@ or the browser tool when it requires JavaScript or interaction.
 ### Sandbox billing
 
 In **Settings → Sandbox → Sandbox size**, owners and editors of a space with
-Sandbox access can choose any of the six [Cloudflare instance types](https://developers.cloudflare.com/containers/platform/limits/).
-The apps show them as Mini (`lite`), Small (`basic`), Medium (`standard-1`),
-Large (`standard-2`), X-Large (`standard-3`) and XX-Large (`standard-4`).
-The API, receipts and stored preference keep the Cloudflare names.
-The default is `basic` (0.25 vCPU, 1 GiB memory, 4 GB disk). Choose a size
-before the first launch or stop the sandbox and wait until it has stopped.
+Sandbox access can choose Mini (`lite`), Small (`basic`), Medium (`standard-1`),
+Large (`standard-2`), X-Large (`standard-3`) or XX-Large (`standard-4`).
+Each size uses the CPU and memory of the corresponding [Cloudflare instance type](https://developers.cloudflare.com/containers/platform/limits/)
+and a 20 GB disk (`diskMb: 20000`). The default is `basic` with 0.25 vCPU and
+1 GiB of memory. The synchronized workspace, dependencies, caches and temporary
+files share the disk. The workspace storage quota is independent of this capacity.
+
+Choose a size before the first launch or wait for the sandbox to stop.
 Stopping interrupts running commands and terminals across the space.
 The preference belongs to the space and survives container deletion. The next
-start uses the selected size, including when restoring a snapshot. Running
-sessions and unsettled usage without a recorded size predate this setting and
-keep `standard-2`, the only size at that time.
+start uses the selected size and 20 GB disk, including when restoring a snapshot.
+Existing sessions keep their original disk until stopped. Usage recorded before
+disk sizes were stored keeps the original Cloudflare disk for that tier.
+Sessions without a recorded tier use `standard-2` with a 12 GB disk.
 
 Send `POST /api/sandbox/performance` with `{"instanceType":"standard-3"}` to
 change the preference. A starting, running or stopping sandbox returns HTTP
 409 (`sandbox_not_stopped`), as does an unavailable runtime status.
-`GET /api/sandbox` returns the saved `instanceType`
-and the running container's `activeInstanceType`, which is null while stopped.
+`GET /api/sandbox` returns the saved `instanceType` and the running container's
+`activeInstanceType` and `activeDiskGb`. Both active fields are null while stopped.
 
 Sandbox runtime consumes the same plan allowance and purchased Credits as AI and
 search. The shared container is metered once per space, including overlapping Agent
@@ -691,7 +694,7 @@ Changed rates append a version; unchanged Sandbox rates only update `fetched_at`
 A transaction lock and source-fetch timestamps prevent duplicate or out-of-order
 updates. An empty Sandbox catalog is initialized on first use; if the source is
 unavailable, the existing November 12, 2026 quote remains available as the baseline.
-Each billing interval persists its instance type, quote version and rates
+Each billing interval persists its instance type, disk capacity, quote version and rates
 before settlement. Updated quotes apply from the next interval.
 Pending retries, partial stop charges and historical receipts keep their
 original quote. Older persisted intervals without a snapshot retain the original
@@ -699,7 +702,7 @@ fixed rates. Neither periodic updates nor deployment reprice historical usage.
 
 Costs use the existing credit multiplier and cumulative rounding per container
 session, without the model per-run minimum. With the configured 1.3 multiplier,
-one hour on `basic` at 10% CPU costs about 2.28 displayed Credits.
+one hour on `basic` at 10% CPU costs about 2.81 displayed Credits.
 The UI displays 100 Credits per dollar.
 
 `ai_usage_costs` retains `pricing.kind = 'sandbox'`, `method = 'estimated'`, resource

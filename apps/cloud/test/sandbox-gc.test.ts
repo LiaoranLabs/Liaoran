@@ -58,25 +58,17 @@ describe("sweepUserSandboxes (lazy GC)", () => {
     expect(await getSandboxRow(db, key("fresh"))).not.toBeNull();
   });
 
-  it("deletes the registry row even when the sandbox purge throws", async () => {
+  it("keeps the sandbox registered for retry if the container could not be removed", async () => {
     purgeCalls.length = 0;
     purgeImpl = async () => {
-      throw new Error("container gone");
+      throw new Error("Container is still running");
     };
 
-    // The sweep throttles per user (10 min) — a second same-user call
-    // would no-op, so use a fresh user for the second scenario.
-    const other = await provisionTestUser("Sandbox GC 2");
-    await touchSandbox(other.db, key("broken"));
-    await other.db
-      .update(sandboxes)
-      .set({
-        lastUsedAt: new Date(
-          Date.now() - SANDBOX_IDLE_TTL_MS - 60_000,
-        ).toISOString(),
-      })
-      .where(eq(sandboxes.sandboxKey, key("broken")));
-    await sweepUserSandboxes(gcEnv(), other.db, other.userId);
-    expect(await getSandboxRow(other.db, key("broken"))).toBeNull();
+    await touchSandbox(db, key("broken"));
+    await backdate(key("broken"), SANDBOX_IDLE_TTL_MS + 60_000);
+    const original = await getSandboxRow(db, key("broken"));
+    await sweepUserSandboxes(gcEnv(), db, userId);
+    expect(purgeCalls).toEqual([key("broken")]);
+    expect(await getSandboxRow(db, key("broken"))).toEqual(original);
   });
 });

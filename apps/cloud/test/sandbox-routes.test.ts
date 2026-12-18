@@ -63,6 +63,7 @@ describe("sandbox routes", () => {
       status: "none",
       instanceType: "basic",
       activeInstanceType: null,
+      activeDiskGb: null,
       hasSnapshot: false,
       lastUsedAt: null,
     });

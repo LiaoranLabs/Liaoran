@@ -607,9 +607,26 @@ test("an RPC host returned after disconnect is released without starting a conta
   assert.equal(dispose.mock.callCount(), 1);
 });
 
+test("all six sizes launch with 20 GB of disk and their original CPU and memory", () => {
+  const { containerInstance, sandboxAllocation } = load("cloud/src/agent/sandbox/allocation.ts");
+  for (const [instanceType, vcpu, memoryMib] of [
+    ["lite", 1 / 16, 256],
+    ["basic", 0.25, 1024],
+    ["standard-1", 0.5, 4096],
+    ["standard-2", 1, 6144],
+    ["standard-3", 2, 8192],
+    ["standard-4", 4, 12288],
+  ]) {
+    assert.deepEqual(containerInstance(sandboxAllocation(instanceType)), { vcpu, memoryMib, diskMb: 20_000 });
+    assert.equal(containerInstance({ instanceType }), instanceType);
+  }
+  assert.equal(containerInstance({}), "standard-2");
+});
+
 test("the selected size applies to snapshot restores, fresh images, fallback and SDK restarts", async () => {
   const launches = [];
   let restorable = true;
+  const { containerInstance, sandboxAllocation } = load("cloud/src/agent/sandbox/allocation.ts");
   const { SnapshotContainerAPI, CONTAINER_SNAPSHOT_KEY } = load("cloud/src/agent/sandbox/container-snapshot.ts", {
     "@cloudflare/computer/backends/container": { WorkspaceContainerAPI: class {
       async start(spec) {
@@ -625,20 +642,21 @@ test("the selected size applies to snapshot restores, fresh images, fallback and
   const host = new SnapshotContainerAPI({
     container: { running: false },
     storage: { get: async (key) => stored.get(key), delete: async (key) => { stored.delete(key); } },
-  }, "standard-3");
+  }, containerInstance(sandboxAllocation("standard-3")));
+  const expected = { vcpu: 2, memoryMib: 8192, diskMb: 20_000 };
   const spec = { env: {}, enableInternet: true, instance: "basic" };
 
   stored.set(CONTAINER_SNAPSHOT_KEY, { id: "saved", size: 1 });
   await host.start(spec);
   await host.start(spec);
-  assert.deepEqual(launches, [["saved", "standard-3"], ["image", "standard-3"]]);
+  assert.deepEqual(launches, [["saved", expected], ["image", expected]]);
 
   restorable = false;
   stored.set(CONTAINER_SNAPSHOT_KEY, { id: "expired", size: 1 });
   assert.deepEqual(await host.start(spec), { runtimeId: "runtime" });
   await host.restart(spec);
   assert.deepEqual(launches.slice(2), [
-    ["expired", "standard-3"], ["image", "standard-3"], ["restart", "standard-3"],
+    ["expired", expected], ["image", expected], ["restart", expected],
   ]);
   assert.equal(stored.size, 0);
 });

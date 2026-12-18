@@ -2,7 +2,6 @@ import { DirectoryBackup } from "@cloudflare/sandbox";
 import { withWorkspaceContainer } from "@cloudflare/computer/backends/container";
 import { getAgentByName } from "agents";
 import { DurableObject } from "cloudflare:workers";
-import type { SandboxInstanceType } from "@liaoran/shared/agent/sandbox-instances";
 import type { SandboxSyncProgress, UserWorkspace } from "../user-workspace";
 import { getTenantDb } from "../../db";
 import { broadcastToUser } from "../../lib/broadcast";
@@ -15,7 +14,12 @@ import { readAiCreditRules } from "../../lib/billing/config";
 import { recordSandboxUsage } from "../../lib/billing/sandbox-usage";
 import { resolveSandboxPrice } from "../../lib/billing/sandbox-prices";
 import {
-  LEGACY_SANDBOX_INSTANCE,
+  containerInstance,
+  sandboxAllocation,
+  storedSandboxAllocation,
+  type SandboxAllocation,
+} from "./allocation";
+import {
   parseCpuSample,
   SandboxUsageMeter,
   SANDBOX_BILLING_INTERVAL_MS,
@@ -155,9 +159,7 @@ interface SandboxConfiguration {
   sandboxKey: string;
 }
 
-interface StoredSandboxConfiguration extends SandboxConfiguration {
-  instanceType?: SandboxInstanceType;
-}
+type StoredSandboxConfiguration = SandboxConfiguration & Partial<SandboxAllocation>;
 
 interface StartAttempt {
   life: AbortSignal;
@@ -206,7 +208,7 @@ export class Sandbox extends withWorkspaceContainer(
       );
     },
     () => resolveSandboxPrice(this.env),
-    () => this.instanceType,
+    () => storedSandboxAllocation(this.config),
   );
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -217,13 +219,9 @@ export class Sandbox extends withWorkspaceContainer(
     });
   }
 
-  private get instanceType() {
-    return this.config?.instanceType ?? LEGACY_SANDBOX_INSTANCE;
-  }
-
   override getWorkspaceContainer() {
     this.workspaceLife.signal.throwIfAborted();
-    return new SnapshotContainerAPI(this.ctx, this.instanceType, {
+    return new SnapshotContainerAPI(this.ctx, containerInstance(this.config), {
       workspace: this.workspaceLife.signal,
       sandbox: this.life.signal,
     }, SANDBOX_CONTAINER_SNAPSHOT);
@@ -285,10 +283,14 @@ export class Sandbox extends withWorkspaceContainer(
   private selectInstance(config: SandboxConfiguration, signal: AbortSignal) {
     return this.shareStart("instance", async () => {
       const db = await getTenantDb(config.userId, this.env);
-      const instanceType = await getSandboxInstancePreference(db);
+      const allocation = sandboxAllocation(await getSandboxInstancePreference(db));
       signal.throwIfAborted();
-      if (this.container.running || instanceType === this.config?.instanceType) return;
-      const next = { ...config, instanceType };
+      if (this.container.running) return;
+      if (
+        this.config?.instanceType === allocation.instanceType &&
+        this.config.diskGb === allocation.diskGb
+      ) return;
+      const next = { ...config, ...allocation };
       await this.ctx.storage.put(CONFIG_KEY, next);
       this.config = next;
     });
@@ -456,9 +458,11 @@ export class Sandbox extends withWorkspaceContainer(
   }
 
   runtimeStatus() {
+    const active = this.container.running ? storedSandboxAllocation(this.config) : null;
     return {
       status: this.runState(),
-      activeInstanceType: this.container.running ? this.instanceType : null,
+      activeInstanceType: active?.instanceType ?? null,
+      activeDiskGb: active?.diskGb ?? null,
     };
   }
 

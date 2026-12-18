@@ -157,10 +157,30 @@ describe("Sandbox billing lifecycle", () => {
     ]));
     vi.setSystemTime(60_000);
     await f.alarm();
-    expect(f.sandbox.runtimeStatus().activeInstanceType).toBe("standard-2");
+    expect(f.sandbox.runtimeStatus()).toMatchObject({ activeInstanceType: "standard-2", activeDiskGb: 12 });
     await f.sandbox.stop();
     expect(fake.windows).toMatchObject([
-      { from: 0, to: 60_000, instanceType: "standard-2", cpuSeconds: 6 },
+      { from: 0, to: 60_000, instanceType: "standard-2", diskGb: 12, cpuSeconds: 6 },
+    ]);
+  });
+
+  it("adopts a legacy running size and upgrades its disk at the next start without changing tiers", async () => {
+    fake.running = true;
+    const f = fixture(new Map([
+      ["liaoran:sandbox-workspace", { userId: "user", sandboxKey: "wb-user", instanceType: "basic" }],
+    ]));
+    await f.alarm();
+    expect(f.sandbox.runtimeStatus()).toMatchObject({ activeInstanceType: "basic", activeDiskGb: 4 });
+    vi.setSystemTime(30_000);
+    await f.sandbox.stop();
+    expect(f.sandbox.runtimeStatus().activeDiskGb).toBeNull();
+    await f.start();
+    expect(f.sandbox.runtimeStatus()).toMatchObject({ activeInstanceType: "basic", activeDiskGb: 20 });
+    vi.setSystemTime(60_000);
+    await f.sandbox.stop();
+    expect(fake.windows).toMatchObject([
+      { from: 0, to: 30_000, instanceType: "basic", diskGb: 4 },
+      { from: 30_000, to: 60_000, instanceType: "basic", diskGb: 20 },
     ]);
   });
 
@@ -169,7 +189,7 @@ describe("Sandbox billing lifecycle", () => {
     await f.start();
     fake.instanceType = "standard-4";
     await f.start();
-    expect(f.sandbox.runtimeStatus()).toEqual({ status: "running", activeInstanceType: "basic" });
+    expect(f.sandbox.runtimeStatus()).toEqual({ status: "running", activeInstanceType: "basic", activeDiskGb: 20 });
     vi.setSystemTime(60_000);
     const resumed = f.create();
     await f.alarm(resumed);
@@ -181,8 +201,8 @@ describe("Sandbox billing lifecycle", () => {
     vi.setSystemTime(90_000);
     await resumed.stop();
     expect(fake.windows).toMatchObject([
-      { from: 0, to: 60_000, instanceType: "basic" },
-      { from: 60_000, to: 90_000, instanceType: "standard-4" },
+      { from: 0, to: 60_000, instanceType: "basic", diskGb: 20 },
+      { from: 60_000, to: 90_000, instanceType: "standard-4", diskGb: 20 },
     ]);
   });
 
