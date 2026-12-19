@@ -449,6 +449,50 @@ export const FilterableListSearchRow = memo(function FilterableListSearchRow({
   );
 });
 
+function ListHeaderTitle({ title }: { title: string }) {
+  const [textWidth, setTextWidth] = useState(0);
+  const underlineWidth = Platform.OS === "web" ? "100%" : textWidth;
+
+  return (
+    <View className="max-w-full pb-1">
+      <Text
+        className="text-center text-[25px] font-bold leading-[35px] text-foreground"
+        numberOfLines={1}
+        ellipsizeMode="tail"
+        onTextLayout={
+          Platform.OS === "web"
+            ? undefined
+            : ({ nativeEvent }) =>
+                setTextWidth(Math.ceil(nativeEvent.lines[0]?.width ?? 0))
+        }
+      >
+        {title}
+      </Text>
+      {underlineWidth ? (
+        <Svg
+          width={underlineWidth}
+          height={4}
+          viewBox="0 0 280 24"
+          preserveAspectRatio="none"
+          pointerEvents="none"
+          accessible={false}
+          style={{
+            position: "absolute",
+            bottom: 0,
+            alignSelf: "center",
+            maxWidth: "100%",
+          }}
+        >
+          <Path
+            d="M4 15Q112-9 268 8Q283 11 272 15Q137 7 13 23Q-4 24 4 15Z"
+            fill="#ffba15"
+          />
+        </Svg>
+      ) : null}
+    </View>
+  );
+}
+
 export const FilterableListHeader = memo(function FilterableListHeader({
   title,
   filters,
@@ -810,29 +854,7 @@ export const FilterableListHeader = memo(function FilterableListHeader({
           <SpaceSwitcher variant="compact" />
         </View>
         <View className="min-w-0 flex-1 items-center">
-          <View className="max-w-full pb-1">
-            <Text
-              className="text-center text-[25px] font-bold leading-[35px] text-foreground"
-              numberOfLines={1}
-              ellipsizeMode="tail"
-            >
-              {title}
-            </Text>
-            <Svg
-              width="100%"
-              height={4}
-              viewBox="0 0 280 24"
-              preserveAspectRatio="none"
-              pointerEvents="none"
-              accessible={false}
-              style={{ position: "absolute", bottom: 0 }}
-            >
-              <Path
-                d="M4 15Q112-9 268 8Q283 11 272 15Q137 7 13 23Q-4 24 4 15Z"
-                fill="#ffba15"
-              />
-            </Svg>
-          </View>
+          <ListHeaderTitle title={title} />
         </View>
         <View className="w-[30%] max-w-40 items-end">
           <TaskUpdateBell />
