@@ -1,33 +1,35 @@
 [data-theme="midnight"],
 [data-theme="dark"] {
-  --background: #0f1011;
-  --foreground: #f7f8f8;
+  --background: #101b30;
+  --foreground: #fffaf0;
 
-  --card: #191a1b;
-  --card-foreground: #f7f8f8;
+  --card: #192b46;
+  --card-foreground: #fffaf0;
 
-  --popover: #191a1b;
-  --popover-foreground: #f7f8f8;
+  --popover: #192b46;
+  --popover-foreground: #fffaf0;
 
-  --primary: #5e6ad2;
-  --primary-foreground: #ffffff;
+  --primary: #83c3ff;
+  --primary-foreground: #0c203c;
+  --primary-action: #1765c5;
+  --primary-action-foreground: #ffffff;
 
-  --secondary: #28282c;
-  --secondary-foreground: #d0d6e0;
+  --secondary: #213854;
+  --secondary-foreground: #fffaf0;
 
-  --muted: #28282c;
-  --muted-foreground: #8a8f98;
+  --muted: #213854;
+  --muted-foreground: #b2c2db;
 
-  --accent: #28282c;
-  --accent-foreground: #d0d6e0;
+  --accent: #203f64;
+  --accent-foreground: #a4d4ff;
 
   --destructive: #ef4444;
   --destructive-foreground: #ffffff;
 
-  --border: rgba(255, 255, 255, 0.08);
-  --hairline: rgba(255, 255, 255, 0.04);
-  --input: rgba(255, 255, 255, 0.08);
-  --ring: #7170ff;
+  --border: #344c6d;
+  --hairline: #2a4262;
+  --input: #344c6d;
+  --ring: #83c3ff;
 
   --liaoran: #49b8f2;
   --liaoran-foreground: #8fd6ff;
@@ -37,35 +39,35 @@
   --liaoran-border-strong: color-mix(in oklab, var(--liaoran) 52%, transparent);
 
   --success: oklch(76.5% 0.177 163.223);
-  --success-foreground: oklch(84.5% 0.143 164.978);
-  --success-bg: color-mix(in oklab, var(--success) 10%, transparent);
+  --success-foreground: #7ce1bf;
+  --success-bg: #153f3e;
   --success-bg-subtle: color-mix(in oklab, var(--success) 5%, transparent);
   --success-bg-hover: color-mix(in oklab, var(--success) 16%, transparent);
-  --success-border: color-mix(in oklab, var(--success) 30%, transparent);
+  --success-border: #3b6b65;
   --success-border-strong: color-mix(in oklab, var(--success) 50%, transparent);
 
   --warning: oklch(82.8% 0.189 84.429);
-  --warning-foreground: oklch(87.9% 0.169 91.605);
-  --warning-bg: color-mix(in oklab, var(--warning) 10%, transparent);
+  --warning-foreground: #ffcf7a;
+  --warning-bg: #493b27;
   --warning-bg-subtle: color-mix(in oklab, var(--warning) 5%, transparent);
   --warning-bg-hover: color-mix(in oklab, var(--warning) 16%, transparent);
-  --warning-border: color-mix(in oklab, var(--warning) 30%, transparent);
+  --warning-border: #76603c;
   --warning-border-strong: color-mix(in oklab, var(--warning) 50%, transparent);
 
   --danger: oklch(70.4% 0.191 22.216);
-  --danger-foreground: oklch(80.8% 0.114 19.571);
-  --danger-bg: color-mix(in oklab, var(--danger) 10%, transparent);
+  --danger-foreground: #ffaaa0;
+  --danger-bg: #482934;
   --danger-bg-subtle: color-mix(in oklab, var(--danger) 5%, transparent);
   --danger-bg-hover: color-mix(in oklab, var(--danger) 16%, transparent);
-  --danger-border: color-mix(in oklab, var(--danger) 30%, transparent);
+  --danger-border: #794050;
   --danger-border-strong: color-mix(in oklab, var(--danger) 50%, transparent);
 
   --info: oklch(70.7% 0.165 254.624);
-  --info-foreground: oklch(80.9% 0.105 251.813);
-  --info-bg: color-mix(in oklab, var(--info) 10%, transparent);
+  --info-foreground: #9acdff;
+  --info-bg: #1f4168;
   --info-bg-subtle: color-mix(in oklab, var(--info) 5%, transparent);
   --info-bg-hover: color-mix(in oklab, var(--info) 16%, transparent);
-  --info-border: color-mix(in oklab, var(--info) 30%, transparent);
+  --info-border: #395e85;
   --info-border-strong: color-mix(in oklab, var(--info) 50%, transparent);
 
   --discussion: oklch(74.6% 0.16 232.661);
@@ -74,14 +76,14 @@
   --discussion-border: color-mix(in oklab, var(--discussion) 30%, transparent);
 
   --thinking: oklch(70.2% 0.183 293.541);
-  --thinking-foreground: oklch(81.1% 0.111 293.571);
+  --thinking-foreground: #d0b5fd;
   --thinking-muted: color-mix(
     in oklab,
     var(--thinking) 70%,
     var(--muted-foreground)
   );
-  --thinking-bg: color-mix(in oklab, var(--thinking) 10%, transparent);
-  --thinking-border: color-mix(in oklab, var(--thinking) 30%, transparent);
+  --thinking-bg: #392f56;
+  --thinking-border: #624f8c;
 
   --neutral: oklch(70.4% 0.04 256.788);
   --neutral-foreground: oklch(86.9% 0.022 252.894);

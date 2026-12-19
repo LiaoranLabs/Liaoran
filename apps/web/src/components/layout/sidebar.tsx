@@ -165,7 +165,7 @@ function ProjectItem({
 
   return (
     <div>
-      <div className="group flex items-center">
+      <div className="group flex min-h-10 items-center">
         <button
           type="button"
           onClick={onToggle}
@@ -463,7 +463,7 @@ export function Sidebar() {
   return (
     <aside
       className={cn(
-        "relative flex shrink-0 flex-col border-r border-border bg-background overflow-hidden",
+        "relative flex shrink-0 flex-col border-r border-border bg-card/75 overflow-hidden",
         isResizing
           ? "select-none transition-none"
           : "transition-[width,opacity] duration-200 ease-out",
@@ -505,23 +505,23 @@ export function Sidebar() {
       )}
 
       <ScrollArea className="min-h-0 flex-1">
-        <div className="p-2">
-          <nav className="mb-3">
+        <div className="px-4 pt-6 pb-4">
+          <nav className="mb-6">
             <button
               type="button"
               onClick={openQuickAdd}
               disabled={!canWrite}
-              className="mb-2 flex w-full items-center gap-2 rounded-md border border-primary/30 bg-primary/10 px-3 py-2 text-sm font-medium text-primary shadow-sm transition-colors hover:border-primary/50 hover:bg-primary/15"
+              className="mb-3 flex min-h-11 w-full items-center gap-3 rounded-[13px] bg-primary-action px-3.5 py-2 text-[15px] font-semibold text-primary-action-foreground shadow-sm shadow-primary-action/15 transition-colors hover:bg-primary-action/90 disabled:opacity-50"
             >
-              <Plus className="h-4 w-4" />
+              <Plus className="size-4.5" />
               <span className="flex-1 text-left">{t("quickAdd.button")}</span>
             </button>
             <button
               type="button"
               onClick={openCommand}
-              className="mb-1 flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-muted-foreground hover:bg-accent/50"
+              className="mb-3 flex min-h-10.5 w-full items-center gap-3 rounded-xl px-3.5 py-2 text-[15px] text-muted-foreground hover:bg-accent/50"
             >
-              <Search className="h-4 w-4" />
+              <Search className="size-4.5" />
               <span className="flex-1 text-left">{t("sidebar.search")}</span>
               <ShortcutHint shortcutId="command" />
             </button>
@@ -537,13 +537,13 @@ export function Sidebar() {
                   key={item.to}
                   to={item.to}
                   className={cn(
-                    "mb-1 flex items-center gap-2 rounded-md px-3 py-2 text-sm",
+                    "mb-0.5 flex min-h-10.5 items-center gap-3 rounded-xl px-3.5 py-2 text-[15px]",
                     active
-                      ? "bg-accent text-foreground"
+                      ? "bg-accent font-semibold text-accent-foreground"
                       : "text-muted-foreground hover:bg-accent/50",
                   )}
                 >
-                  <Icon className="h-4 w-4" />
+                  <Icon className="size-4.5" />
                   <span className="flex-1">{item.label}</span>
                   {item.indicator && (
                     <span
@@ -571,12 +571,12 @@ export function Sidebar() {
             })}
           </nav>
 
-          <div className="mb-3">
-            <div className="mb-1 flex items-center justify-between px-2">
+          <div className="mb-3 border-t border-hairline pt-5">
+            <div className="mb-2 flex items-center justify-between px-3">
               <Link
                 to="/projects"
                 className={cn(
-                  "text-xs font-medium uppercase tracking-wide transition-colors",
+                  "text-[13px] font-semibold uppercase tracking-wide transition-colors",
                   pathname === "/projects"
                     ? "text-foreground"
                     : "text-muted-foreground hover:text-foreground",
@@ -635,7 +635,7 @@ export function Sidebar() {
         </div>
       </ScrollArea>
 
-      <div className="border-t border-border p-2">
+      <div className="border-t border-border px-4 pt-2 pb-3">
         <button
           type="button"
           onClick={openShortcuts}
@@ -644,7 +644,7 @@ export function Sidebar() {
           <Keyboard className="h-4 w-4" />
           <span className="flex-1 text-left">{t("shortcuts.title")}</span>
         </button>
-        <div className="mt-2 border-t border-border/70 pt-2">
+        <div className="mt-2 border-t border-hairline pt-2">
           <UserAccountMenu />
         </div>
       </div>

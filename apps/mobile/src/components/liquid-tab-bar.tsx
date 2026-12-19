@@ -116,7 +116,11 @@ export function LiquidTabBar({
       >
         <Animated.View
           pointerEvents="none"
-          style={[styles.pill, { width: tabWidth }, pillStyle]}
+          style={[
+            styles.pill,
+            { width: Math.max(0, tabWidth - 10) },
+            pillStyle,
+          ]}
         >
           <Animated.View
             style={[
@@ -193,9 +197,11 @@ const styles = StyleSheet.create({
   },
   pill: {
     position: "absolute",
-    top: 0,
-    bottom: 0,
-    left: 0,
+    top: 4,
+    bottom: 4,
+    left: 5,
+    borderRadius: 15,
+    overflow: "hidden",
   },
   label: {
     fontSize: 12,

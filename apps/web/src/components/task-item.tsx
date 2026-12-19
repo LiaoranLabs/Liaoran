@@ -195,10 +195,10 @@ function TaskCompletionButton({
         onToggle();
       }}
       className={cn(
-        "group flex size-5 shrink-0 items-center justify-center rounded border transition motion-safe:active:scale-90",
+        "group flex size-5.5 shrink-0 items-center justify-center rounded-[7px] border transition motion-safe:active:scale-90",
         showCompleted
           ? "border-complete-action bg-complete-action hover:bg-complete-action-hover"
-          : "border-muted-foreground/40 hover:border-primary",
+          : "border-primary/45 hover:border-primary",
       )}
       aria-label={label}
       title={label}
@@ -244,7 +244,7 @@ function TaskStatusChip({
             onPointerDown={stop}
             aria-label={statusLabel}
             className={cn(
-              "mr-2 inline-flex items-center whitespace-nowrap rounded px-2 py-0.5 align-middle text-xs font-medium transition hover:ring-1 hover:ring-ring/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "inline-flex shrink-0 items-center whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-medium transition hover:ring-1 hover:ring-ring/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
               statusTone ?? "bg-muted/40 text-muted-foreground",
             )}
           />
@@ -275,7 +275,7 @@ function TaskDueChip({
     <span
       ref={dueDateRef}
       className={cn(
-        "inline-flex items-center gap-1 rounded-sm leading-none",
+        "task-due inline-flex items-center gap-1.5 rounded-sm tabular-nums",
         closed ? "text-muted-foreground" : dueDateTone(task.dueDate ?? null),
       )}
     >
@@ -370,10 +370,7 @@ function TaskItemMeta({ task, closed }: { task: Task; closed: boolean }) {
   if (!hasMetadataLine) return null;
 
   return (
-    <div
-      className="mt-1 flex flex-wrap items-center gap-1.5 text-xs"
-      data-testid="task-metadata-row"
-    >
+    <div className="task-meta" data-testid="task-metadata-row">
       {dueLabel && <TaskDueChip task={task} label={dueLabel} closed={closed} />}
       {recurrenceLabel && (
         <span className="inline-flex items-center gap-1 leading-none text-success-foreground">
@@ -395,13 +392,9 @@ function TaskItemMeta({ task, closed }: { task: Task; closed: boolean }) {
         return (
           <span
             key={label.name}
-            className={cn(
-              "inline-flex items-center gap-1",
-              !hex && "text-muted-foreground",
-            )}
-            style={hex ? { color: hex } : undefined}
+            className="inline-flex items-center gap-1 text-muted-foreground"
           >
-            <Tag className="size-3 opacity-70" />
+            <Tag className="size-3" color={hex} />
             {label.name}
           </span>
         );
@@ -433,7 +426,7 @@ function TaskAttentionBadge({
   if (marker === "overdue" && !closed) {
     return (
       <span
-        className="inline-flex shrink-0 items-center gap-1 rounded bg-due-overdue px-1.5 py-0.5 text-xs font-medium text-due-overdue-foreground"
+        className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-due-overdue px-2 py-1 text-xs font-medium text-due-overdue-foreground"
         title={t("task.list.overdueHint")}
       >
         <Hourglass className="size-3" />
@@ -444,7 +437,7 @@ function TaskAttentionBadge({
   if (marker === "staleCapture") {
     return (
       <span
-        className="inline-flex shrink-0 items-center gap-1 rounded bg-warning px-1.5 py-0.5 text-xs font-medium text-warning-foreground"
+        className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-warning px-2 py-1 text-xs font-medium text-warning-foreground"
         title={t("task.list.staleCapture")}
       >
         <Hourglass className="size-3" />
@@ -478,7 +471,7 @@ function TaskItemActions({
             stop(e);
             openAgentTerminal(lastRunId);
           }}
-          className="text-muted-foreground hover:text-foreground"
+          className="grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground"
           title={t("task.liaoran.openTerminal")}
           aria-label={t("task.liaoran.openTerminal")}
         >
@@ -492,7 +485,7 @@ function TaskItemActions({
           onRemove();
         }}
         className={cn(
-          "text-muted-foreground",
+          "grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-accent",
           isArchived ? "hover:text-destructive" : "hover:text-foreground",
         )}
         disabled={disabled}
@@ -568,12 +561,11 @@ export function TaskItem({
       onClick={() => openTaskDetail(task.id)}
       onKeyDown={handleKeyDown}
       className={cn(
-        "flex cursor-pointer items-start gap-3 rounded-md border border-border bg-background px-3 py-2.5 transition-colors hover:bg-accent/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
-        attentionMarker === "staleCapture" &&
-          "border-warning-border bg-warning-subtle/40 hover:bg-warning-subtle/60",
+        "task-row flex cursor-pointer items-center gap-2 @lg/task-sheet:gap-3.5 focus-visible:outline-none",
+        attentionMarker === "staleCapture" && "task-row-stale",
         isDone && "opacity-70",
         isArchived && "opacity-60",
-        isAwaitingReviewTask(task) && "border-l-2 border-review",
+        isAwaitingReviewTask(task) && "border-l-2 border-review pl-2",
       )}
     >
       <TaskCompletionButton
@@ -582,8 +574,8 @@ export function TaskItem({
         disabled={statusLocked}
         onToggle={() => optimisticPatch({ status: isDone ? "inbox" : "done" })}
       />
-      <div className="flex-1 min-w-0 text-left">
-        <div className="min-w-0 break-words text-sm">
+      <div className="task-row-content min-w-0 flex-1 text-left">
+        <div className="task-row-title flex min-w-0 items-center gap-x-3 gap-y-1 text-base leading-6 @max-xs/task-sheet:flex-wrap">
           <TaskStatusChip
             status={status}
             disabled={statusLocked}
@@ -591,7 +583,7 @@ export function TaskItem({
           />
           <span
             className={cn(
-              "font-medium",
+              "min-w-0 flex-auto font-medium wrap-anywhere",
               closed &&
                 "text-muted-foreground line-through decoration-muted-foreground/40 decoration-1",
             )}

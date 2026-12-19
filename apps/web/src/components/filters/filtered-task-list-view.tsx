@@ -138,7 +138,7 @@ function TaskGroupDropZone({
   return (
     <div
       ref={ref}
-      className={`flex min-h-10 flex-col gap-2 rounded-md transition-colors ${
+      className={`task-sheet min-h-10 transition-colors ${
         isDropTarget || highlighted ? DROP_TARGET_HIGHLIGHT : ""
       }`}
     >
@@ -326,12 +326,12 @@ export function FilteredTaskListBody({
         onDragOver={groupedDnd.handleDragOver}
         onDragEnd={groupedDnd.handleDragEnd}
       >
-        <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-7">
           {overdueSorted.length > 0 && (
-            <section className="flex flex-col gap-2">
-              <h2 className="text-sm font-medium text-priority-urgent">
+            <section className="flex flex-col gap-2.5">
+              <h2 className="text-[17px] leading-6 font-semibold text-priority-urgent">
                 {t("today.overdue")}{" "}
-                <span className="text-xs text-muted-foreground">
+                <span className="text-[13px] font-medium text-muted-foreground tabular-nums">
                   ({overdueSorted.length})
                 </span>
               </h2>
@@ -352,10 +352,10 @@ export function FilteredTaskListBody({
               </TaskGroupDropZone>
             </section>
           )}
-          <section className="flex flex-col gap-2">
-            <h2 className="text-sm font-medium">
+          <section className="flex flex-col gap-2.5">
+            <h2 className="text-[17px] leading-6 font-semibold text-accent-foreground">
               {t("today.today")}{" "}
-              <span className="text-xs text-muted-foreground">
+              <span className="text-[13px] font-medium text-muted-foreground tabular-nums">
                 ({todaySorted.length})
               </span>
             </h2>
@@ -386,7 +386,7 @@ export function FilteredTaskListBody({
       onDragOver={flatDnd.handleDragOver}
       onDragEnd={flatDnd.handleDragEnd}
     >
-      <div className="flex flex-col gap-2">
+      <div className="task-sheet">
         {sorted.map((task, i) => (
           <SortableTaskItem
             key={task.id}
@@ -437,8 +437,8 @@ export function FilteredTaskListShell({
   const resolvedOrderScope =
     orderScope ?? taskOrderScopeForFilters(filters.user.projectIds);
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex flex-col gap-1 border-b border-border px-6 py-4">
+    <div className="task-page">
+      <div className="task-page-heading flex flex-col gap-1">
         <div className="flex items-center gap-3">
           {backTo && (
             <Link
@@ -449,9 +449,9 @@ export function FilteredTaskListShell({
               <ArrowLeft className="h-4 w-4" />
             </Link>
           )}
-          <h1 className="min-w-0 flex-1 truncate text-xl font-semibold">
-            {title}
-          </h1>
+          <div className="min-w-0 flex-1">
+            <h1 className="task-page-title ink-underline truncate">{title}</h1>
+          </div>
           {headerExtras}
         </div>
         {taskSurface === "to-review" && (
@@ -461,6 +461,7 @@ export function FilteredTaskListShell({
         )}
       </div>
       <TaskFilterPanel
+        className="border-0 px-(--page-pad) py-0"
         filters={filters}
         hiddenAxes={hiddenAxes}
         projects={filters.projects}
@@ -470,7 +471,7 @@ export function FilteredTaskListShell({
         }
       />
       {beforeList}
-      <div className="flex-1 overflow-y-auto px-6 py-4">
+      <div className="min-h-24 flex-1 overflow-y-auto px-(--page-pad) pt-6 pb-8">
         <FilteredTaskListBody
           filtered={filters.filtered}
           isLoading={isLoading}

@@ -154,7 +154,7 @@ export function CreatableMetaSelect({
 
   return (
     <div>
-      <div className="mb-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+      <div className="mb-1.5 text-[13px] font-medium text-muted-foreground">
         {fieldLabel}
       </div>
       <Popover open={open} onOpenChange={handleOpenChange}>
@@ -164,7 +164,7 @@ export function CreatableMetaSelect({
               type="button"
               disabled={disabled}
               aria-label={`${fieldLabel}: ${selectedLabel}`}
-              className="inline-flex h-9 w-full items-center justify-between gap-2 rounded-md border border-input bg-background/60 px-3 text-sm hover:bg-accent/30 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex h-10 w-full items-center justify-between gap-1.5 rounded-[10px] border border-input bg-background/50 px-2.5 text-sm hover:bg-accent/30 disabled:cursor-not-allowed disabled:opacity-50"
             />
           }
         >

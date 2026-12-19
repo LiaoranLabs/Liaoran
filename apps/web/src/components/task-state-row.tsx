@@ -121,7 +121,7 @@ const PILL_ICON: Record<TaskPillVariant, typeof Circle> = {
 };
 
 const CHIP_BUTTON_CLASS =
-  "inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground hover:bg-accent/40";
+  "inline-flex min-h-8.5 max-w-full items-center gap-1.5 rounded-[10px] border border-border bg-card px-3 py-1 text-[13px] font-medium wrap-anywhere text-foreground hover:bg-accent/40";
 
 export function TaskStateRow({
   task,
@@ -359,7 +359,7 @@ export function TaskStateRow({
   }
 
   return (
-    <div className="mx-6 mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card/30 px-3 py-2">
+    <div className="flex flex-wrap items-center gap-2 px-4 pb-4 sm:px-7 sm:pb-5">
       <DropdownMenu>
         <DropdownMenuTrigger
           render={
@@ -367,7 +367,7 @@ export function TaskStateRow({
               ref={statusRef}
               type="button"
               aria-label={`${t(PILL_LABEL_KEYS[variant])}${suffix}`}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition-colors hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${PILL_TONE[variant]}`}
+              className={`inline-flex min-h-8.5 items-center gap-1.5 rounded-full border px-3 py-1 text-[13px] font-semibold transition-colors hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${PILL_TONE[variant]}`}
             />
           }
         >
@@ -545,7 +545,7 @@ export function TaskStateRow({
         <button
           type="button"
           onClick={handleDoneToggle}
-          className="inline-flex items-center gap-1.5 rounded-md border border-success-border-strong bg-success px-2.5 py-1 text-xs font-medium text-success-foreground hover:bg-success-hover"
+          className="inline-flex min-h-8.5 items-center gap-1.5 rounded-[10px] border border-success-border-strong bg-success px-3 py-1 text-[13px] font-medium text-success-foreground hover:bg-success-hover"
         >
           <CheckCircle2 className="size-3.5" />
           {t("task.markDone")}
@@ -557,7 +557,7 @@ export function TaskStateRow({
             <button
               type="button"
               aria-label={t("task.detail.moreActions")}
-              className="inline-flex size-7 items-center justify-center rounded-md border border-border bg-background text-muted-foreground hover:bg-accent/40"
+              className="inline-flex size-8.5 items-center justify-center rounded-[10px] border border-border bg-card text-muted-foreground hover:bg-accent/40"
             />
           }
         >

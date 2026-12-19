@@ -127,7 +127,7 @@ export function AttachmentPickerButton({
           inlineLabel
             ? "flex-row items-center gap-1 active:opacity-70"
             : iconOnly
-              ? "size-9 items-center justify-center rounded-md active:opacity-70"
+              ? "size-11 items-center justify-center rounded-[13px] border border-hairline bg-card active:opacity-70"
               : "min-h-9 flex-row items-center gap-1.5 rounded-md border border-border bg-transparent px-3 py-1.5 active:opacity-70"
         }
         style={{ opacity: pending ? 0.5 : 1 }}

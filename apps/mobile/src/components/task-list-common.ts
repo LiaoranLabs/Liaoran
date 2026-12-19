@@ -9,6 +9,11 @@ import {
 import { getScopedLocalFirstClient } from "../lib/local-first";
 import { DEFAULT_OPEN_STATUSES, type TaskFilters } from "../lib/task-filters";
 
+export const TASK_LIST_CONTENT_STYLE = {
+  paddingBottom: 96,
+  flexGrow: 1,
+} as const;
+
 export function filtersForDefaultCheck(
   filters: TaskFilters,
   showStatusFilter: boolean,

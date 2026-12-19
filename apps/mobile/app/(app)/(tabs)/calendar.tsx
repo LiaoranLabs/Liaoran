@@ -28,7 +28,7 @@ import {
   SectionList,
   Text,
   View,
-  type ListRenderItem,
+  type SectionListRenderItem,
   type SectionListData,
 } from "react-native";
 import {
@@ -42,8 +42,11 @@ import {
   type FlatReorderItem,
   type FlatReorderWrite,
 } from "../../../src/components/flat-reorderable-task-list";
-import { RowSeparator } from "../../../src/components/reorderable-task-common";
-import { taskSwipeHandlers } from "../../../src/components/task-list-common";
+import { TaskListRow } from "../../../src/components/reorderable-task-common";
+import {
+  TASK_LIST_CONTENT_STYLE,
+  taskSwipeHandlers,
+} from "../../../src/components/task-list-common";
 import { Icon as UiIcon } from "../../../src/components/ui/icon";
 import { TaskListSectionHeader } from "../../../src/components/task-list-section-header";
 import { TaskRow } from "../../../src/components/task-row";
@@ -308,8 +311,12 @@ export default function Calendar() {
     ),
     [filters.statuses, queue, updateStatus],
   );
-  const renderTaskItem = useCallback<ListRenderItem<Task>>(
-    ({ item }) => renderTaskRow(item),
+  const renderTaskItem = useCallback<SectionListRenderItem<Task, DaySection>>(
+    ({ item, index, section }) => (
+      <TaskListRow first={index === 0} last={index === section.data.length - 1}>
+        {renderTaskRow(item)}
+      </TaskListRow>
+    ),
     [renderTaskRow],
   );
   const renderSectionHeader = useCallback(
@@ -417,7 +424,10 @@ export default function Calendar() {
           keyExtractor={calendarTaskKey}
           stickySectionHeadersEnabled
           contentOffset={hiddenSearchRowList.contentOffset}
-          contentContainerStyle={hiddenSearchRowList.contentContainerStyle}
+          contentContainerStyle={[
+            TASK_LIST_CONTENT_STYLE,
+            hiddenSearchRowList.contentContainerStyle,
+          ]}
           onContentSizeChange={hiddenSearchRowList.onContentSizeChange}
           onLayout={hiddenSearchRowList.onLayout}
           refreshing={listRefresh.refreshing}
@@ -430,10 +440,8 @@ export default function Calendar() {
           }
           renderSectionHeader={renderSectionHeader}
           renderItem={renderTaskItem}
-          ItemSeparatorComponent={RowSeparator}
           onEndReached={handleEndReached}
           onEndReachedThreshold={0.5}
-          contentContainerClassName="pb-8"
         />
       )}
 

@@ -64,14 +64,14 @@ export function UserAccountMenu() {
         render={
           <button
             type="button"
-            className="flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-2 text-left text-sm transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 data-[popup-open]:bg-accent/50"
+            className="flex w-full min-w-0 items-center gap-3 rounded-xl px-2 py-2 text-left text-sm transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 data-[popup-open]:bg-accent/50"
             aria-label={displayName}
           />
         }
       >
-        <Avatar size="sm">
+        <Avatar className="size-8.5">
           {imageUrl ? <AvatarImage src={imageUrl} alt={displayName} /> : null}
-          <AvatarFallback className="text-xs">
+          <AvatarFallback className="bg-accent text-xs text-accent-foreground">
             {initial ?? <User className="size-3" />}
           </AvatarFallback>
         </Avatar>

@@ -433,6 +433,16 @@ interface DayDropZoneProps {
   registerRef?: (iso: string, el: HTMLElement | null) => void;
 }
 
+function dayHeadingColor(
+  iso: string,
+  isToday?: boolean,
+  dropDisabled?: boolean,
+) {
+  if (iso === "overdue") return "text-danger-foreground";
+  if (isToday) return "text-primary";
+  return dropDisabled ? "text-warning-foreground" : "text-muted-foreground";
+}
+
 function DayDropZone({
   iso,
   group,
@@ -476,21 +486,22 @@ function DayDropZone({
     <section
       ref={captureRefs}
       className={cn(
-        "rounded-md transition-colors",
-        isToday && "border-l-2 border-primary bg-primary/5",
+        "task-sheet calendar-day rounded-2xl transition-colors",
+        isToday && "border-primary/35",
         highlighted && DROP_TARGET_HIGHLIGHT,
       )}
     >
-      <header className="flex items-center justify-between gap-3 px-1 py-1.5">
+      <header
+        className={cn(
+          "flex min-h-10.5 flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-t-2xl border-b border-hairline px-5 py-2.5",
+          isToday && "bg-accent/60",
+        )}
+      >
         <div className="flex items-baseline gap-2 min-w-0">
           <h2
             className={cn(
-              "text-xs font-medium uppercase tracking-wide",
-              isToday
-                ? "text-primary"
-                : dropDisabled
-                  ? "text-warning-foreground"
-                  : "text-muted-foreground",
+              "text-sm font-semibold",
+              dayHeadingColor(iso, isToday, dropDisabled),
             )}
           >
             {heading}
@@ -501,25 +512,20 @@ function DayDropZone({
             </span>
           )}
           {hasTasks && (
-            <span className="text-xs text-muted-foreground/70">
-              {countLabel}
-            </span>
+            <span className="text-xs text-muted-foreground">{countLabel}</span>
           )}
         </div>
         {subHeading && (
-          <span className="shrink-0 text-xs text-muted-foreground/70">
-            {subHeading}
-          </span>
+          <span className="text-xs text-muted-foreground">{subHeading}</span>
         )}
       </header>
       <div
         className={cn(
-          "px-1",
-
+          "flex flex-col",
           !dropDisabled && !hasTasks && "min-h-10",
         )}
       >
-        <div className="flex flex-col gap-2">{children}</div>
+        {children}
       </div>
     </section>
   );
@@ -553,7 +559,11 @@ function WeekStrip({
   }, [weekStart]);
 
   return (
-    <div role="grid" tabIndex={-1} className="grid grid-cols-7 gap-0.5">
+    <div
+      role="grid"
+      tabIndex={-1}
+      className="grid grid-cols-7 gap-0.5 rounded-2xl border border-hairline bg-card p-1 shadow-xs"
+    >
       {days.map(({ date, iso }) => {
         const isSelected = iso === selectedIso;
         const isToday = iso === todayIso;
@@ -567,20 +577,20 @@ function WeekStrip({
             aria-current={isToday ? "date" : undefined}
             onClick={() => onSelect(iso)}
             className={cn(
-              "flex flex-col items-center gap-0.5 rounded-md px-1 py-1.5 text-xs transition-colors",
+              "flex h-14 min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl text-xs transition-colors",
               isSelected
-                ? "bg-accent/60 text-foreground"
+                ? "bg-accent text-accent-foreground"
                 : isToday
                   ? "text-primary hover:bg-accent/40"
                   : "text-muted-foreground hover:bg-accent/40 hover:text-foreground",
             )}
           >
-            <span className="text-[10px] uppercase tracking-wide">
+            <span className="text-[11px] uppercase tracking-wide">
               {weekdayFmt.format(date)}
             </span>
             <span
               className={cn(
-                "flex size-7 items-center justify-center rounded-full text-sm font-medium",
+                "flex size-7 items-center justify-center rounded-full text-[15px] font-medium",
                 isToday && "bg-primary font-semibold text-primary-foreground",
               )}
             >
@@ -636,7 +646,7 @@ function QuickAddRow({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-muted-foreground hover:text-foreground"
+        className="flex min-h-9.5 items-center gap-1.5 rounded-b-2xl px-6 py-1.5 text-[13px] text-accent-foreground hover:bg-accent/40"
       >
         <span className="text-base leading-none">+</span>
         {addLabel}
@@ -644,7 +654,7 @@ function QuickAddRow({
     );
   }
   return (
-    <div className="flex flex-col gap-2 px-3 py-2">
+    <div className="flex flex-col gap-2 px-5 py-3">
       <input
         autoFocus
         value={draft}
@@ -1063,11 +1073,11 @@ export default function CalendarPage() {
   }, [today, localeFirstDay, todayIso, scrollToToday]);
 
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex flex-col gap-3 border-b border-border px-6 py-4">
+    <div className="task-page">
+      <div className="flex flex-col gap-3.5 px-(--page-pad) pt-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
-            <h1 className="shrink-0 text-xl font-semibold">
+            <h1 className="task-page-title ink-underline shrink-0">
               {t("calendar.title")}
             </h1>
             <Popover open={monthPickerOpen} onOpenChange={setMonthPickerOpen}>
@@ -1075,7 +1085,7 @@ export default function CalendarPage() {
                 render={
                   <button
                     type="button"
-                    className="inline-flex min-w-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-sm font-medium hover:bg-accent/40"
+                    className="inline-flex min-w-0 items-center gap-1.5 rounded-lg px-1.5 py-0.5 font-medium text-accent-foreground hover:bg-accent/40"
                   />
                 }
               >
@@ -1099,17 +1109,12 @@ export default function CalendarPage() {
               </PopoverContent>
             </Popover>
           </div>
-          <TaskFilterToolbar
-            filters={filters}
-            projects={projects}
-            className="min-w-80 flex-1 border-0 px-0 py-0"
-          />
           <div className="flex items-center gap-1">
             <button
               type="button"
               aria-label={t("calendar.weekStrip.prev")}
               onClick={() => shiftWeek(-7)}
-              className="flex h-8 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent/40 hover:text-foreground"
+              className="flex size-9 items-center justify-center rounded-xl text-muted-foreground hover:bg-accent/40 hover:text-foreground"
             >
               <ChevronLeft className="h-4 w-4" />
             </button>
@@ -1117,6 +1122,7 @@ export default function CalendarPage() {
               type="button"
               size="sm"
               variant="outline"
+              className="h-9 rounded-xl bg-card px-4"
               onClick={goToToday}
             >
               {t("calendar.todayButton")}
@@ -1125,12 +1131,17 @@ export default function CalendarPage() {
               type="button"
               aria-label={t("calendar.weekStrip.next")}
               onClick={() => shiftWeek(7)}
-              className="flex h-8 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent/40 hover:text-foreground"
+              className="flex size-9 items-center justify-center rounded-xl text-muted-foreground hover:bg-accent/40 hover:text-foreground"
             >
               <ChevronRight className="h-4 w-4" />
             </button>
           </div>
         </div>
+        <TaskFilterToolbar
+          filters={filters}
+          projects={projects}
+          className="border-0 p-0"
+        />
         <WeekStrip
           weekStart={weekStart}
           selectedIso={selectedIso}
@@ -1142,14 +1153,14 @@ export default function CalendarPage() {
 
       <div
         ref={scrollContainerRef}
-        className="flex-1 overflow-y-auto px-6 py-4"
+        className="min-h-32 flex-1 overflow-y-auto px-(--page-pad) pt-5 pb-8"
       >
         {isLoading ? (
           <div className="text-sm text-muted-foreground">
             {t("common.loading")}
           </div>
         ) : !hasAnything ? (
-          <div className="rounded-xl border border-dashed border-border bg-card/30 px-6 py-10 text-center">
+          <div className="rounded-2xl border border-hairline bg-card px-6 py-10 text-center">
             <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-primary/10 text-primary">
               <CalendarOff className="h-5 w-5" />
             </div>
@@ -1166,7 +1177,7 @@ export default function CalendarPage() {
             onDragOver={handleDragOver}
             onDragEnd={handleDragEnd}
           >
-            <div className="flex flex-col gap-3">
+            <div className="flex flex-col gap-4">
               {agenda.overdue.length > 0 && (
                 <DayDropZone
                   iso="overdue"

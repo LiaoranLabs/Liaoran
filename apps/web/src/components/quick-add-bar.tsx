@@ -102,17 +102,22 @@ export function QuickAddBar() {
   return (
     <form
       onSubmit={submit}
-      className="flex w-full flex-col gap-1.5 rounded-xl border border-primary/30 bg-primary/5 p-2 shadow-sm focus-within:border-primary/60 focus-within:bg-primary/10"
+      className="flex w-full flex-col gap-1.5 rounded-2xl border border-primary/30 bg-card p-3 shadow-xs focus-within:border-primary/60 sm:px-4"
     >
       <div className="flex w-full items-center gap-2">
         <Input
           value={value}
           onChange={(e) => setValue(e.target.value)}
           placeholder={t("inbox.placeholder")}
-          className="h-11 flex-1 border-0 bg-transparent text-base shadow-none focus-visible:ring-0"
+          className="h-11 flex-1 border-0 bg-transparent px-1 text-base shadow-none focus-visible:ring-0 md:text-base"
           autoFocus
         />
-        <Button type="submit" size="lg" disabled={!canSave}>
+        <Button
+          type="submit"
+          size="lg"
+          className="h-10 rounded-xl bg-primary-action px-5 text-sm text-primary-action-foreground"
+          disabled={!canSave}
+        >
           {t("capture.submit")}
         </Button>
       </div>

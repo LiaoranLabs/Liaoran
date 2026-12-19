@@ -273,14 +273,14 @@ export function TaskLabelsEditor({
               render={
                 <button
                   type="button"
-                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs outline-none transition hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/30 ${getLabelClasses(
+                  className={`inline-flex max-w-full items-center gap-1 rounded-xl border px-2 py-0.5 text-left text-xs outline-none transition hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/30 ${getLabelClasses(
                     label.color ?? (kind === "context" ? "blue" : undefined),
                   )}`}
                 />
               }
             >
               <Icon className="h-3 w-3 shrink-0" />
-              <span>
+              <span className="min-w-0 wrap-anywhere">
                 {kind === "context"
                   ? label.name.trim().replace(/^@+/, "")
                   : label.name}
@@ -289,7 +289,11 @@ export function TaskLabelsEditor({
           ))}
           <PopoverTrigger
             render={
-              <Button size="xs" variant="ghost" className="h-6 px-2 text-xs" />
+              <Button
+                size="xs"
+                variant="ghost"
+                className="h-7 px-2 text-[13px] text-accent-foreground"
+              />
             }
           >
             {visibleTaskLabels.length === 0 ? (

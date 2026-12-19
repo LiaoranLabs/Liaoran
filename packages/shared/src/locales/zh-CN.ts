@@ -1306,7 +1306,7 @@ export const zhCN: TranslationDictionary = {
   "liaoran.bell.teamTaskAssigned": "任务已分配给你",
   "liaoran.bell.teamTaskReassigned": "已解除你的任务指派",
   "liaoran.bell.dismiss": "清除此通知",
-  "capture.submit": "Add Task",
+  "capture.submit": "添加任务",
 
   "project.view.kanban": "看板",
   "project.view.list": "列表",

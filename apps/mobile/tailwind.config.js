@@ -18,6 +18,8 @@ module.exports = {
         primary: {
           DEFAULT: "rgb(var(--primary-rgb) / <alpha-value>)",
           foreground: "var(--primary-foreground)",
+          action: "var(--primary-action)",
+          "action-foreground": "var(--primary-action-foreground)",
         },
         secondary: {
           DEFAULT: "var(--secondary)",

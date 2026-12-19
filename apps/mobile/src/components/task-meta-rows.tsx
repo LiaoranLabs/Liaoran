@@ -183,8 +183,6 @@ interface MetaChipProps {
 
   placeholder?: boolean;
 
-  tone?: string;
-
   textClassName?: string;
   tokenClasses?: TokenClassNames;
   highlight?: ReactNode;
@@ -207,7 +205,7 @@ export function MetaToolbarButton({
       onPress={onPress}
       hitSlop={6}
       accessibilityLabel={label}
-      className="size-9 items-center justify-center rounded-md active:opacity-70"
+      className="size-11 items-center justify-center rounded-[13px] border border-hairline bg-card active:opacity-70"
     >
       <UiIcon as={icon} className="text-muted-foreground" size={22} />
     </Pressable>
@@ -224,7 +222,6 @@ function MetaChip({
   iconColor,
   label,
   placeholder,
-  tone,
   textClassName,
   tokenClasses,
   highlight,
@@ -241,7 +238,7 @@ function MetaChip({
       onPress={onPress}
       hitSlop={6}
       className={cn(
-        "min-h-9 min-w-0 flex-row items-center gap-1.5 rounded-md border border-border px-3 py-1.5 active:opacity-70",
+        "min-h-10 min-w-0 flex-row items-center gap-1.5 rounded-xl border border-border px-3 py-1.5 active:opacity-70",
         placeholder ? "bg-transparent" : "bg-card",
       )}
     >
@@ -250,14 +247,13 @@ function MetaChip({
       <Text
         className={cn("shrink text-sm", textClass)}
         numberOfLines={1}
-        style={tone ? { color: tone } : undefined}
       >
         {label}
       </Text>
       {trailing}
       {onClear && (
         <Pressable onPress={onClear} hitSlop={6}>
-          <UiIcon as={X} className={textClass} color={tone} size={14} />
+          <UiIcon as={X} className={textClass} size={14} />
         </Pressable>
       )}
     </Pressable>
@@ -447,8 +443,7 @@ export function TaskMetaRows({
       element: (
         <MetaChip
           icon={Tag}
-          iconColor={hex ?? undefined}
-          tone={hex ?? undefined}
+          iconColor={hex}
           label={name}
           onPress={() => setLabelOpen(true)}
         />
@@ -666,7 +661,7 @@ export function TaskMetaRows({
     ];
     return (
       <View>
-        <View className="px-4 pt-2.5 pb-2 gap-2">
+        <View className="gap-3.5 border-b border-hairline px-5 pt-4 pb-5">
           {setChipNodes.length > 0 && (
             <View className="flex-row flex-wrap gap-2">
               {setChipNodes.map((item) => (
@@ -676,7 +671,7 @@ export function TaskMetaRows({
               ))}
             </View>
           )}
-          <View className="flex-row flex-wrap items-center gap-1">
+          <View className="max-w-96 flex-row flex-wrap items-center justify-between gap-x-[3px] gap-y-2">
             {!hasSchedule && (
               <MetaToolbarButton
                 icon={Calendar}

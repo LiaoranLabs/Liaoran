@@ -16,7 +16,7 @@ export function Fab({ onPress, bottomOffset = 96, hidden = false }: FabProps) {
 
   return (
     <View
-      className="absolute right-6"
+      className="absolute right-[18px]"
       style={{ bottom: bottomOffset, zIndex: 10, opacity: hidden ? 0 : 1 }}
       pointerEvents={hidden ? "none" : "box-none"}
     >
@@ -24,9 +24,13 @@ export function Fab({ onPress, bottomOffset = 96, hidden = false }: FabProps) {
         accessibilityRole="button"
         accessibilityLabel={t("mobile.fab.capture")}
         onPress={onPress}
-        className="bg-primary rounded-full w-14 h-14 items-center justify-center shadow-lg active:opacity-80"
+        className="bg-primary-action rounded-full w-14 h-14 items-center justify-center shadow-lg active:opacity-80"
       >
-        <UiIcon as={Plus} className="text-primary-foreground" size={28} />
+        <UiIcon
+          as={Plus}
+          className="text-primary-action-foreground"
+          size={28}
+        />
       </Pressable>
     </View>
   );

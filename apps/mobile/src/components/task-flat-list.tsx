@@ -20,8 +20,9 @@ import {
   FilterableListHeader,
   FilterableListSearchRow,
 } from "./filterable-list-header";
-import { RowSeparator } from "./reorderable-task-common";
+import { TaskListRow } from "./reorderable-task-common";
 import {
+  TASK_LIST_CONTENT_STYLE,
   filtersForDefaultCheck,
   filtersForMatching,
   taskOrderScopeForList,
@@ -180,8 +181,12 @@ export function TaskFlatList({
     [queue, taskWouldRemainVisible, updateStatus],
   );
   const renderTaskItem = useCallback<ListRenderItem<Task>>(
-    ({ item }) => renderTaskRow(item),
-    [renderTaskRow],
+    ({ item, index }) => (
+      <TaskListRow first={index === 0} last={index === visibleTasks.length - 1}>
+        {renderTaskRow(item)}
+      </TaskListRow>
+    ),
+    [renderTaskRow, visibleTasks.length],
   );
 
   const canReorder = Platform.OS !== "web" && !hasTaskSort(filters.sortKeys);
@@ -247,7 +252,10 @@ export function TaskFlatList({
           data={visibleTasks}
           keyExtractor={(item) => item.id}
           contentOffset={hiddenSearchRowList.contentOffset}
-          contentContainerStyle={hiddenSearchRowList.contentContainerStyle}
+          contentContainerStyle={[
+            TASK_LIST_CONTENT_STYLE,
+            hiddenSearchRowList.contentContainerStyle,
+          ]}
           onContentSizeChange={hiddenSearchRowList.onContentSizeChange}
           onLayout={hiddenSearchRowList.onLayout}
           refreshing={listRefresh.refreshing}
@@ -260,8 +268,6 @@ export function TaskFlatList({
           }
           ListEmptyComponent={emptyComponent}
           renderItem={renderTaskItem}
-          ItemSeparatorComponent={RowSeparator}
-          contentContainerClassName="pb-8 flex-grow"
         />
       )}
 

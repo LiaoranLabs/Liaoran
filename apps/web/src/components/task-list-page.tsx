@@ -50,10 +50,10 @@ export function TaskListPage({
   });
 
   return (
-    <div className="flex h-full flex-col">
-      <div className="border-b border-border px-6 py-4">
+    <div className="task-page">
+      <div className="task-page-heading">
         <div className="flex items-center gap-3">
-          <h1 className="text-xl font-semibold">{t(titleKey)}</h1>
+          <h1 className="task-page-title ink-underline">{t(titleKey)}</h1>
           {headerExtras}
         </div>
         {subtitleKey && (
@@ -62,16 +62,17 @@ export function TaskListPage({
           </p>
         )}
       </div>
-      <div className="flex-1 overflow-y-auto px-6 py-4">
+      <div className="flex-1 overflow-y-auto px-(--page-pad) pb-8">
         {intro && <div className="mb-4">{intro}</div>}
         {showCapture && (
-          <div className="mb-4">
+          <div className="mb-5">
             <QuickAddBar />
           </div>
         )}
         {belowCapture && <div className="mb-4">{belowCapture}</div>}
-        <div className="mb-2">
+        <div className="mb-6">
           <TaskFilterPanel
+            className="border-0 p-0"
             filters={filters}
             hiddenAxes={["status"]}
             projects={filters.projects}

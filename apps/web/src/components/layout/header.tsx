@@ -21,11 +21,11 @@ export function Header() {
 
   return (
     <header
-      className="flex h-12 items-center justify-between border-b border-border bg-background px-4"
+      className="flex h-14 shrink-0 items-center justify-between gap-1 border-b border-border bg-card/75 px-2 text-muted-foreground sm:h-[58px] sm:gap-5 sm:pr-7 sm:pl-5"
       style={{ WebkitAppRegion: "drag" } as React.CSSProperties}
     >
       <div
-        className="flex items-center gap-3"
+        className="flex min-w-0 items-center gap-1 sm:gap-4"
         style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
       >
         <Tooltip>
@@ -40,23 +40,23 @@ export function Header() {
         </Tooltip>
         <Link
           to="/inbox"
-          className="flex items-center gap-2 transition-opacity hover:opacity-80"
+          className="flex shrink-0 items-center gap-2 transition-opacity hover:opacity-80"
         >
-          <LogoMark label={t("login.logoAlt")} className="size-6" />
-          <span className="text-sm font-medium tracking-tight text-foreground">
+          <LogoMark label={t("login.logoAlt")} className="size-6 sm:size-7.5" />
+          <span className="text-base font-bold tracking-wide text-foreground sm:text-[19px]">
             {t("brand.displayName")}
           </span>
         </Link>
         <SpaceSwitcher />
       </div>
       <div
-        className="flex items-center gap-2"
+        className="flex shrink-0 items-center sm:gap-2"
         style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
       >
         <SyncStatusIndicator />
-        <div className="flex items-center gap-1">
-          <LanguageToggle className="rounded-full" />
-          <ThemeToggle className="rounded-full" />
+        <div className="flex items-center sm:gap-2">
+          <LanguageToggle className="rounded-full sm:size-9 sm:[&_svg]:size-4.5" />
+          <ThemeToggle className="rounded-full sm:size-9 sm:[&_svg]:size-4.5" />
         </div>
         <NotificationBell />
       </div>

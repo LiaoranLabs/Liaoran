@@ -74,7 +74,7 @@ import { getMutedPlaceholderTextColor } from "../styles/themes/placeholders";
 import { ThemeConsumer } from "../styles/themes/theme-provider";
 
 type EnergyLevel = NonNullable<Task["energyLevel"]>;
-const TITLE_INPUT_MIN_HEIGHT = 32;
+const TITLE_INPUT_MIN_HEIGHT = 44;
 const TaskDetailSafeAreaProvider =
   Platform.OS === "web" ? View : SafeAreaProvider;
 
@@ -90,6 +90,12 @@ const taskDetailStyles = StyleSheet.create({
     width: "100%",
     maxWidth: "100%",
     alignSelf: "stretch",
+  },
+  statusLabel: {
+    flexDirection: "row",
+    flexShrink: 1,
+    alignItems: "center",
+    marginLeft: 8,
   },
   titleInput: {
     width: "100%",
@@ -167,8 +173,9 @@ function AutoGrowingTitleInput({
       returnKeyType="done"
       submitBehavior="blurAndSubmit"
       onSubmitEditing={Keyboard.dismiss}
-      className="w-full min-w-0 text-foreground text-2xl leading-8 font-semibold"
+      className="w-full min-w-0 text-foreground text-2xl leading-[34px] font-semibold"
       multiline
+      numberOfLines={Platform.OS === "web" ? 1 : undefined}
       scrollEnabled={false}
       lineBreakStrategyIOS="standard"
       lineBreakModeIOS="char"
@@ -320,7 +327,7 @@ function TaskDetailContent({
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={["top", "bottom"]}>
-      <View className="flex-row items-center justify-end gap-3 border-b border-hairline px-4 py-1">
+      <View className="flex-row items-center justify-end gap-3 border-b border-hairline px-5 py-2">
         <TaskSourceSyncButton
           taskId={task.id}
           disabled={titleFocused || descriptionOpen}
@@ -331,9 +338,9 @@ function TaskDetailContent({
           onPress={handleSave}
           hitSlop={8}
           accessibilityRole="button"
-          className="min-h-11 justify-center"
+          className="min-h-9 justify-center rounded-xl bg-primary-action px-3.5 py-1.5 active:opacity-80"
         >
-          <Text className="text-primary text-base font-medium">
+          <Text className="text-[15px] font-semibold text-primary-action-foreground">
             {t("common.save")}
           </Text>
         </Pressable>
@@ -348,7 +355,7 @@ function TaskDetailContent({
         keyboardDismissMode="interactive"
       >
         <View
-          className="w-full min-w-0 p-4"
+          className="w-full min-w-0 px-5 pt-4 pb-1"
           style={taskDetailStyles.stretchWidth}
         >
           <ThemeConsumer>
@@ -374,7 +381,7 @@ function TaskDetailContent({
           onPress={() => setStatusSheetOpen(true)}
           accessibilityRole="button"
           accessibilityState={{ expanded: statusSheetOpen }}
-          className="flex-row items-center border-b border-hairline px-4 py-3.5 active:bg-muted"
+          className={`mx-5 min-h-[42px] flex-row items-center self-start rounded-xl border px-3 py-2 active:opacity-70 ${variantDisplay.surfaceClassName}`}
         >
           <UiIcon
             as={VariantIcon}
@@ -382,8 +389,7 @@ function TaskDetailContent({
             size={22}
           />
           <Animated.View
-            className="ml-2 min-w-0 flex-1 flex-row items-center"
-            style={statusAnimation.motionStyle}
+            style={[statusAnimation.motionStyle, taskDetailStyles.statusLabel]}
           >
             <TaskFieldHighlight
               animation={statusAnimation}
@@ -406,7 +412,7 @@ function TaskDetailContent({
           </Animated.View>
           <UiIcon
             as={ChevronDown}
-            className="ml-3 text-muted-foreground"
+            className="ml-1.5 text-muted-foreground"
             size={18}
           />
         </Pressable>
@@ -459,9 +465,9 @@ function TaskDetailContent({
           }
           accessibilityRole="button"
           accessibilityState={{ expanded: activityOpen }}
-          className="flex-row items-center justify-between px-4 py-2.5 active:bg-muted"
+          className="mx-5 mt-1 flex-row items-center justify-between border-t border-hairline py-3.5 active:bg-muted"
         >
-          <Text className="text-muted-foreground text-base">
+          <Text className="text-base font-semibold text-foreground">
             {t("task.detail.activity")}
             {commentCount > 0 ? ` (${commentCount})` : ""}
           </Text>
@@ -608,9 +614,9 @@ function TaskDescription({ editor }: { editor: TaskDetailEditor }) {
     toggleDescriptionCheckbox,
   } = editor;
   return (
-    <View className="px-4 py-3.5">
-      <View className="mb-2 flex-row items-center justify-between">
-        <Text className="text-muted-foreground text-base">
+    <View className="px-5 pt-5 pb-4">
+      <View className="mb-3 flex-row items-center justify-between">
+        <Text className="text-base font-semibold text-foreground">
           {t("task.detail.description")}
         </Text>
         {!descriptionOpen && hasDescriptionText && (
@@ -620,8 +626,8 @@ function TaskDescription({ editor }: { editor: TaskDetailEditor }) {
             accessibilityLabel={t("common.edit")}
             className="flex-row items-center gap-1 active:opacity-70"
           >
-            <UiIcon as={Pencil} className="text-muted-foreground" size={14} />
-            <Text className="text-muted-foreground text-sm">
+            <UiIcon as={Pencil} className="text-accent-foreground" size={14} />
+            <Text className="text-sm text-accent-foreground">
               {t("common.edit")}
             </Text>
           </Pressable>
@@ -647,7 +653,7 @@ function TaskDescription({ editor }: { editor: TaskDetailEditor }) {
               current === nextHeight ? current : nextHeight,
             );
           }}
-          className="rounded-lg border border-border bg-card px-3.5 py-3 text-foreground text-base leading-6"
+          className="rounded-2xl border border-hairline bg-card p-4 text-foreground text-base leading-6"
           multiline
           scrollEnabled={false}
           style={{
@@ -656,7 +662,7 @@ function TaskDescription({ editor }: { editor: TaskDetailEditor }) {
           }}
         />
       ) : (
-        <View className="rounded-lg border border-border bg-card px-3.5 py-3">
+        <View className="rounded-2xl border border-hairline bg-card p-4">
           {looksLikeMarkdown(readViewText) ? (
             <MarkdownViewer
               text={readViewText}

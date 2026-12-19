@@ -62,7 +62,7 @@ export function TaskSortMenu({
           <button
             type="button"
             className={cn(
-              "inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground transition hover:bg-accent/40 aria-expanded:bg-accent/40",
+              "inline-flex h-10 items-center gap-1.5 rounded-xl border border-border bg-card px-2.5 text-[13px] font-medium text-foreground @max-[64rem]/task-page:px-2 @max-[64rem]/task-page:text-xs transition hover:bg-accent/40 aria-expanded:bg-accent/40",
               className,
             )}
           />

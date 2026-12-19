@@ -57,7 +57,6 @@ import {
   Pressable,
   StyleSheet,
   Text,
-  useWindowDimensions,
   View,
   type ViewInstance,
   type LayoutChangeEvent,
@@ -278,8 +277,6 @@ function dueDateClassName(d: Date | string, closed: boolean): string {
   switch (getDueDateTier(d)) {
     case "overdue":
       return "text-danger-foreground";
-    case "today":
-      return "text-due-today-foreground";
     case "this-week":
       return "text-foreground";
     default:
@@ -345,9 +342,9 @@ function TaskProjectScopeChip({
       className="max-w-[220px] shrink-0 flex-row items-center overflow-hidden"
       testID="task-row-project-scope-chip"
     >
-      <UiIcon as={Folder} className="mr-1 text-muted-foreground/70" size={16} />
+      <UiIcon as={Folder} className="mr-1 text-muted-foreground/70" size={14} />
       <Text
-        className="min-w-0 shrink text-sm text-muted-foreground"
+        className="min-w-0 shrink text-xs leading-[18px] text-muted-foreground"
         numberOfLines={1}
       >
         {projectName}
@@ -355,13 +352,13 @@ function TaskProjectScopeChip({
       {sectionTitle && (
         <>
           <Text
-            className="mx-1 shrink-0 text-sm text-muted-foreground/70"
+            className="mx-1 shrink-0 text-xs leading-[18px] text-muted-foreground/70"
             testID="task-row-project-scope-separator"
           >
             /
           </Text>
           <Text
-            className="min-w-0 shrink text-sm text-muted-foreground"
+            className="min-w-0 shrink text-xs leading-[18px] text-muted-foreground"
             numberOfLines={1}
           >
             {sectionTitle}
@@ -487,8 +484,6 @@ const TaskRowContent = memo(function TaskRowContent({
   openTask,
   selected,
 }: TaskRowProps & { openTask: (taskId: string) => void; selected: boolean }) {
-  const { fontScale } = useWindowDimensions();
-  const titleLineHeight = 24 * fontScale;
   const swipeTranslateX = useRef(new Animated.Value(0)).current;
 
   const armPulseScale = useRef(new Animated.Value(1)).current;
@@ -991,50 +986,50 @@ const TaskRowContent = memo(function TaskRowContent({
   const rowContent = useMemo(
     () => (
       <>
-        <View className="flex-row items-start gap-2">
+        <View className="flex-row items-start gap-2.5">
           <Animated.View
-            className={cn(
-              "max-w-[45%] shrink-0 justify-center rounded px-2.5",
-              statusClasses.bg,
-            )}
-            style={[
-              statusAnimation.motionStyle,
-              { minHeight: titleLineHeight },
-            ]}
+            style={[statusAnimation.motionStyle, { maxWidth: "45%" }]}
           >
-            <TaskFieldHighlight
-              animation={statusAnimation}
-              haloClassName={TASK_STATUS_HALO_CLASSES[status]}
-            />
-            <Text
+            <View
               className={cn(
-                "text-sm font-medium leading-4",
-                statusClasses.text,
+                "mt-px justify-center rounded-lg px-2 py-0.5",
+                statusClasses.bg,
               )}
             >
-              {t(STATUS_LABEL_KEYS[status])}
-            </Text>
+              <TaskFieldHighlight
+                animation={statusAnimation}
+                haloClassName={TASK_STATUS_HALO_CLASSES[status]}
+              />
+              <Text
+                className={cn(
+                  "text-xs font-medium leading-[17px]",
+                  statusClasses.text,
+                )}
+              >
+                {t(STATUS_LABEL_KEYS[status])}
+              </Text>
+            </View>
           </Animated.View>
           <View className="min-w-0 flex-1">
             <InlineMarkdown
               content={task.title}
               className={
                 isClosed
-                  ? "text-muted-foreground text-lg leading-6 line-through"
-                  : "text-foreground text-lg leading-6"
+                  ? "text-muted-foreground text-base font-medium leading-6 line-through"
+                  : "text-foreground text-base font-medium leading-6"
               }
             />
           </View>
         </View>
 
         {hasMeta && (
-          <View className="mt-2 flex-row flex-wrap items-center gap-2">
+          <View className="mt-1.5 flex-row flex-wrap items-center gap-x-2 gap-y-1">
             {!isClosed && isOverdueTask(task, new Date()) && (
-              <View className="bg-due-overdue flex-row items-center gap-1 rounded px-1.5 py-0.5">
+              <View className="flex-row items-center gap-0.5 rounded-md bg-due-overdue px-1 py-px">
                 <UiIcon
                   as={Hourglass}
                   className="text-due-overdue-foreground"
-                  size={16}
+                  size={14}
                 />
                 <Text className="text-due-overdue-foreground text-xs font-medium">
                   {t("task.list.overdue")}
@@ -1043,32 +1038,44 @@ const TaskRowContent = memo(function TaskRowContent({
             )}
             {rowDate && (
               <Animated.View
-                className="flex-row items-center gap-1"
-                style={dueDateAnimation.motionStyle}
+                style={[
+                  dueDateAnimation.motionStyle,
+                  {
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 4,
+                    maxWidth: "100%",
+                  },
+                ]}
               >
                 <TaskFieldHighlight animation={dueDateAnimation} />
-                <UiIcon as={Calendar} className={rowDateClassName} size={16} />
-                <Text className={cn("text-sm", rowDateClassName)}>
+                <UiIcon as={Calendar} className={rowDateClassName} size={14} />
+                <Text
+                  className={cn(
+                    "shrink text-xs leading-[18px] tabular-nums",
+                    rowDateClassName,
+                  )}
+                >
                   {formatDueDate(rowDate, { locale, schedule: task })}
                 </Text>
                 {task.alarmEnabled && !isClosed && (
                   <UiIcon
                     as={BellRing}
                     className={rowDateClassName}
-                    size={16}
+                    size={14}
                     accessibilityLabel={t("task.list.alarm")}
                   />
                 )}
               </Animated.View>
             )}
             {recurrenceLabel && (
-              <View className="flex-row items-center gap-1">
+              <View className="max-w-full flex-row items-center gap-1">
                 <UiIcon
                   as={RotateCw}
                   className="text-recurrence-foreground"
-                  size={16}
+                  size={14}
                 />
-                <Text className="text-recurrence-foreground text-sm">
+                <Text className="shrink text-xs leading-[18px] text-recurrence-foreground">
                   {recurrenceLabel}
                 </Text>
               </View>
@@ -1080,13 +1087,13 @@ const TaskRowContent = memo(function TaskRowContent({
               />
             )}
             {contexts.map((c) => (
-              <View key={c} className="flex-row items-center gap-1">
+              <View key={c} className="max-w-full flex-row items-center gap-1">
                 <UiIcon
                   as={AtSign}
                   className="text-info-foreground opacity-70"
-                  size={16}
+                  size={14}
                 />
-                <Text className="text-info-foreground text-sm">
+                <Text className="shrink text-xs leading-[18px] text-info-foreground">
                   {c.replace(/^@/, "")}
                 </Text>
               </View>
@@ -1094,53 +1101,60 @@ const TaskRowContent = memo(function TaskRowContent({
             {labels.map((label) => {
               const hex = resolveChipHex(label.color);
               return (
-                <View key={label.name} className="flex-row items-center gap-1">
+                <View
+                  key={label.name}
+                  className="max-w-full flex-row items-center gap-1"
+                >
                   <UiIcon
                     as={Tag}
-                    className={cn(
-                      "opacity-70",
-                      !hex && "text-muted-foreground",
-                    )}
+                    className={
+                      hex ? "shrink-0" : "shrink-0 text-muted-foreground"
+                    }
                     color={hex}
-                    size={16}
+                    size={14}
                   />
-                  <Text
-                    className={cn("text-sm", !hex && "text-muted-foreground")}
-                    style={hex ? { color: hex } : undefined}
-                  >
+                  <Text className="min-w-0 shrink text-xs leading-[18px] text-muted-foreground">
                     {label.name}
                   </Text>
                 </View>
               );
             })}
             {priority && (
-              <View className="flex-row items-center gap-1">
+              <View className="max-w-full flex-row items-center gap-1">
                 <UiIcon
                   as={PRIORITY_DISPLAY[priority].Icon}
                   className={PRIORITY_CLASSES[priority].text}
-                  size={16}
+                  size={14}
                 />
                 <Text
-                  className={cn("text-sm", PRIORITY_CLASSES[priority].text)}
+                  className={cn(
+                    "text-xs leading-[18px]",
+                    PRIORITY_CLASSES[priority].text,
+                  )}
                 >
                   {t(PRIORITY_DISPLAY[priority].labelKey)}
                 </Text>
               </View>
             )}
             {energy && (
-              <View className="flex-row items-center gap-1">
+              <View className="max-w-full flex-row items-center gap-1">
                 <UiIcon
                   as={ENERGY_DISPLAY[energy].Icon}
                   className={ENERGY_CLASSES[energy].text}
-                  size={16}
+                  size={14}
                 />
-                <Text className={cn("text-sm", ENERGY_CLASSES[energy].text)}>
+                <Text
+                  className={cn(
+                    "text-xs leading-[18px]",
+                    ENERGY_CLASSES[energy].text,
+                  )}
+                >
                   {t(ENERGY_DISPLAY[energy].labelKey)}
                 </Text>
               </View>
             )}
             {assignee && (
-              <View className="flex-row items-center gap-1">
+              <View className="max-w-full flex-row items-center gap-1">
                 <UiIcon
                   as={
                     "botConfig" in assignee && assignee.botConfig
@@ -1148,9 +1162,9 @@ const TaskRowContent = memo(function TaskRowContent({
                       : UserRound
                   }
                   className="text-muted-foreground"
-                  size={16}
+                  size={14}
                 />
-                <Text className="text-sm text-muted-foreground">
+                <Text className="shrink text-xs leading-[18px] text-muted-foreground">
                   {assignee.name}
                 </Text>
               </View>
@@ -1165,10 +1179,13 @@ const TaskRowContent = memo(function TaskRowContent({
                 <UiIcon
                   as={RUN_INDICATOR_ICONS[agentPill.icon]}
                   className={TONE_CLASSES[agentPill.tone].text}
-                  size={16}
+                  size={14}
                 />
                 <Text
-                  className={cn("text-sm", TONE_CLASSES[agentPill.tone].text)}
+                  className={cn(
+                    "text-xs leading-[18px]",
+                    TONE_CLASSES[agentPill.tone].text,
+                  )}
                 >
                   {t(agentPill.labelKey)}
                 </Text>
@@ -1179,7 +1196,6 @@ const TaskRowContent = memo(function TaskRowContent({
       </>
     ),
     [
-      titleLineHeight,
       status,
       statusAnimation,
       statusClasses,
@@ -1242,7 +1258,6 @@ const TaskRowContent = memo(function TaskRowContent({
             onHandlerStateChange={handleSwipeStateChange}
           >
             <Animated.View
-              className="bg-background"
               style={{
                 transform: [
                   { translateX: clampedSwipeTranslateX },
@@ -1258,13 +1273,12 @@ const TaskRowContent = memo(function TaskRowContent({
                 onPressOut={handleRowPressOut}
                 delayLongPress={TASK_ROW_LONG_PRESS_DELAY_MS}
                 className={cn(
-                  "px-4 py-4",
-
+                  "min-h-[70px] justify-center p-3",
                   pressed || swipeArmed || selected
                     ? "bg-muted"
                     : awaitingReview
                       ? "bg-review"
-                      : "bg-background",
+                      : "bg-card",
                 )}
               >
                 {rowContent}

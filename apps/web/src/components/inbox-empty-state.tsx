@@ -12,17 +12,21 @@ export function InboxEmptyState() {
   const { t } = useI18n();
 
   return (
-    <Empty className="border border-border bg-card/30 py-10">
-      <EmptyHeader>
+    <Empty className="min-h-[clamp(290px,42vh,480px)] rounded-[20px] border border-solid border-hairline bg-card py-10 shadow-xs">
+      <EmptyHeader className="max-w-lg gap-2.5">
         <EmptyMedia
           variant="icon"
-          className="h-11 w-11 rounded-full bg-primary/10 text-primary"
+          className="mb-3 size-17 rounded-full bg-warning text-accent-foreground"
         >
-          <Inbox className="h-5 w-5" />
+          <Inbox className="size-8" strokeWidth={1.7} />
         </EmptyMedia>
-        <EmptyTitle>{t("inbox.empty.title")}</EmptyTitle>
-        <EmptyDescription>{t("inbox.empty.description")}</EmptyDescription>
-        <EmptyDescription className="text-xs">
+        <EmptyTitle className="text-[21px] leading-7 font-semibold tracking-normal">
+          {t("inbox.empty.title")}
+        </EmptyTitle>
+        <EmptyDescription className="max-w-md text-[15px] leading-6.5">
+          {t("inbox.empty.description")}
+        </EmptyDescription>
+        <EmptyDescription className="mt-1 text-[13px]">
           {t("inbox.empty.hint")}
         </EmptyDescription>
       </EmptyHeader>

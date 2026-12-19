@@ -30,6 +30,7 @@ import NativeReorderableList, {
   type ReorderableListReorderEvent,
   type ReorderableListProps,
 } from "react-native-reorderable-list";
+import { cn } from "../lib/utils";
 import { playImpact } from "../lib/haptics";
 import { useSpaceLocalFirstClient } from "../lib/local-first";
 import { ThemeConsumer } from "../styles/themes/theme-provider";
@@ -73,8 +74,27 @@ export function useReorderPanGesture() {
   );
 }
 
-export function RowSeparator() {
-  return <View className="mx-4 h-px bg-hairline" />;
+export function TaskListRow({
+  first,
+  last,
+  children,
+}: {
+  first: boolean;
+  last: boolean;
+  children: ReactElement;
+}) {
+  return (
+    <View
+      className={cn(
+        "mx-[3.5%] overflow-hidden border-x border-hairline bg-card",
+        first && "rounded-t-2xl border-t",
+        last && "rounded-b-2xl border-b",
+      )}
+    >
+      {children}
+      {!last && <View className="mx-3 h-px bg-hairline" />}
+    </View>
+  );
 }
 
 export function useTaskReorder(tasks: Task[], orderScope: string) {

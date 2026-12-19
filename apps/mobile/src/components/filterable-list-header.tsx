@@ -54,6 +54,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import Svg, { Path } from "react-native-svg";
 import {
   DEFAULT_OPEN_STATUSES,
   DEFAULT_TASK_FILTERS,
@@ -196,8 +197,8 @@ function SelectChip({ label, icon, active = false, onPress }: SelectChipProps) {
       accessibilityLabel={label}
       className={
         active
-          ? "h-9 flex-row items-center gap-1.5 rounded-md border border-primary/45 bg-primary/10 px-3 active:bg-primary/15"
-          : "h-9 flex-row items-center gap-1.5 rounded-md border border-border bg-background px-3 active:bg-muted"
+          ? "min-h-10 flex-row items-center gap-1.5 rounded-xl border border-primary/45 bg-primary/10 px-3 active:bg-primary/15"
+          : "min-h-10 flex-row items-center gap-1.5 rounded-xl border border-border bg-card px-3 active:bg-muted"
       }
     >
       <UiIcon
@@ -271,8 +272,8 @@ function SortIconButton({
       accessibilityLabel={label}
       className={
         active
-          ? "h-9 w-9 items-center justify-center rounded-md border border-primary/45 bg-primary/10 active:bg-primary/15"
-          : "h-9 w-9 items-center justify-center rounded-md border border-border bg-background active:bg-muted"
+          ? "size-10 items-center justify-center rounded-xl border border-primary/45 bg-primary/10 active:bg-primary/15"
+          : "size-10 items-center justify-center rounded-xl border border-border bg-card active:bg-muted"
       }
     >
       <UiIcon
@@ -803,18 +804,36 @@ export const FilterableListHeader = memo(function FilterableListHeader({
   ];
 
   return (
-    <View className="border-b border-hairline bg-background">
-      <View className="flex-row items-center px-4 pb-2">
+    <View className="bg-background pt-1.5">
+      <View className="flex-row items-center px-4 pb-3">
         <View className="w-[30%] max-w-40 items-start">
           <SpaceSwitcher variant="compact" />
         </View>
-        <Text
-          className="min-w-0 flex-1 text-foreground text-2xl font-semibold text-center"
-          numberOfLines={1}
-          ellipsizeMode="tail"
-        >
-          {title}
-        </Text>
+        <View className="min-w-0 flex-1 items-center">
+          <View className="max-w-full pb-1">
+            <Text
+              className="text-center text-[25px] font-bold leading-[35px] text-foreground"
+              numberOfLines={1}
+              ellipsizeMode="tail"
+            >
+              {title}
+            </Text>
+            <Svg
+              width="100%"
+              height={4}
+              viewBox="0 0 280 24"
+              preserveAspectRatio="none"
+              pointerEvents="none"
+              accessible={false}
+              style={{ position: "absolute", bottom: 0 }}
+            >
+              <Path
+                d="M4 15Q112-9 268 8Q283 11 272 15Q137 7 13 23Q-4 24 4 15Z"
+                fill="#ffba15"
+              />
+            </Svg>
+          </View>
+        </View>
         <View className="w-[30%] max-w-40 items-end">
           <TaskUpdateBell />
         </View>
@@ -823,7 +842,7 @@ export const FilterableListHeader = memo(function FilterableListHeader({
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
-        contentContainerClassName="gap-2 px-4 pb-3"
+        contentContainerClassName="gap-2 px-4 pb-1.5"
       >
         <SortIconButton
           label={sortLabel(filters, t)}

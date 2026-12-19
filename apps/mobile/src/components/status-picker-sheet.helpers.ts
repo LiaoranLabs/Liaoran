@@ -22,6 +22,7 @@ interface VariantDisplay {
   labelKey: TranslationKey;
   icon: LucideIcon;
   textClassName: string;
+  surfaceClassName: string;
   haloClassName: string;
 }
 
@@ -72,6 +73,7 @@ export function getVariantDisplay(variant: TaskPillVariant): VariantDisplay {
     labelKey: VARIANT_LABEL_KEYS[variant],
     icon: VARIANT_ICON[variant],
     textClassName: TASK_STATUS_CLASSES[status].text,
+    surfaceClassName: `${TASK_STATUS_CLASSES[status].bg} ${TASK_STATUS_CLASSES[status].border}`,
     haloClassName: TASK_STATUS_HALO_CLASSES[status],
   };
 }

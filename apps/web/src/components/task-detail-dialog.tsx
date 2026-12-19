@@ -10,7 +10,6 @@ import {
   type TaskEvent,
   resolveCommentComposerWake,
   type Task,
-  type TaskStatus,
 } from "@liaoran/shared";
 import {
   buildActivityTimeline,
@@ -148,25 +147,6 @@ function formatCommentTimestamp(value: Date | string): string {
   return formatLocalDateTime(date);
 }
 
-const STATUS_HEADER_TONE: Record<TaskStatus, string> = {
-  inbox:
-    "border-status-inbox-border bg-gradient-to-r from-status-inbox-header-from via-status-inbox-header-via to-background",
-  next: "border-status-next-border bg-gradient-to-r from-status-next-header-from via-status-next-header-via to-background",
-  in_progress:
-    "border-status-in-progress-border bg-gradient-to-r from-status-in-progress-header-from via-status-in-progress-header-via to-background",
-  waiting:
-    "border-status-waiting-border bg-gradient-to-r from-status-waiting-header-from via-status-waiting-header-via to-background",
-  blocked:
-    "border-status-blocked-border bg-gradient-to-r from-status-blocked-header-from via-status-blocked-header-via to-background",
-  someday:
-    "border-status-someday-border bg-gradient-to-r from-status-someday-header-from via-status-someday-header-via to-background",
-  reference:
-    "border-status-inbox-border bg-gradient-to-r from-status-inbox-header-from via-status-inbox-header-via to-background",
-  done: "border-status-done-border bg-gradient-to-r from-status-done-header-from via-status-done-header-via to-background",
-  archived:
-    "border-status-archived-border bg-gradient-to-r from-status-archived-header-from via-status-archived-header-via to-background",
-};
-
 const PRIORITY_OPTIONS = ["urgent", "high", "medium", "low"] as const;
 const ENERGY_OPTIONS = ["low", "medium", "high"] as const;
 
@@ -207,7 +187,7 @@ export function TaskDetailDialog() {
       }}
     >
       <DialogContent
-        className="flex h-[88vh] max-h-[88vh] w-full flex-col gap-0 overflow-hidden bg-card p-0 sm:max-w-6xl xl:max-w-7xl"
+        className="task-detail flex h-[min(748px,88dvh)] w-full flex-col gap-0 overflow-hidden rounded-3xl bg-background p-0 shadow-2xl sm:max-w-[min(1140px,calc(100%-2.5rem))]"
         aria-describedby={undefined}
       >
         {renderedTaskDetailId && (
@@ -313,17 +293,15 @@ function TaskDetailBody({
   return (
     <div
       onPasteCapture={handleAttachmentPaste}
-      className="flex h-full min-h-0 flex-col"
+      className="flex h-full min-h-0 flex-col overflow-y-auto"
     >
       <DialogTitle className="sr-only">{task.title}</DialogTitle>
-      <div
-        className={`border-b px-6 py-4 pr-14 ${STATUS_HEADER_TONE[task.status]}`}
-      >
+      <div className="sticky top-0 z-10 max-h-[30dvh] shrink-0 overflow-y-auto bg-card pt-5 pr-16 pb-4 pl-4 sm:pt-6 sm:pr-20 sm:pl-7">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0 flex-1 pt-0.5">
             <TaskTitleField task={task} onSave={(title) => patch({ title })} />
           </div>
-          <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
+          <div className="flex min-w-0 flex-wrap items-center gap-2 sm:max-w-1/2 sm:justify-end">
             <TaskAgentCluster
               task={task}
               patch={patch}
@@ -333,14 +311,17 @@ function TaskDetailBody({
         </div>
       </div>
 
-      <fieldset disabled={!canWrite} className="m-0 min-w-0 border-0 p-0">
+      <fieldset
+        disabled={!canWrite}
+        className="m-0 min-w-0 border-b border-hairline bg-card p-0"
+      >
         <TaskStateRow task={task} patch={patch} onClose={onClose} />
       </fieldset>
       <BlockerBanner task={task} patch={patch} />
 
-      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-        <main className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
-          <div className="mx-auto flex max-w-5xl flex-col gap-5">
+      <div className="flex flex-col lg:min-h-52 lg:flex-1 lg:flex-row">
+        <main className="min-w-0 p-4 lg:flex-1 lg:overflow-y-auto lg:py-6 xl:px-7">
+          <div className="mx-auto flex max-w-5xl flex-col gap-4">
             <TaskDescriptionField
               task={task}
               onSave={(description) => patch({ description })}
@@ -356,10 +337,10 @@ function TaskDetailBody({
           </div>
         </main>
 
-        <aside className="min-h-0 overflow-y-auto border-t border-border bg-background/50 px-5 py-5 lg:w-80 lg:shrink-0 lg:border-l lg:border-t-0 xl:w-96">
+        <aside className="border-t border-hairline bg-card p-5 lg:w-[36%] lg:shrink-0 lg:overflow-y-auto lg:border-t-0 lg:border-l xl:p-6">
           <fieldset
             disabled={!canWrite}
-            className="m-0 flex min-w-0 flex-col gap-5 border-0 p-0"
+            className="m-0 flex min-w-0 flex-col gap-6 border-0 p-0"
           >
             <SidebarSection title={t("task.detail.organize")}>
               <TaskMetaGrid
@@ -399,7 +380,7 @@ function SectionHeader({
 }) {
   return (
     <div className="mb-3 flex items-center justify-between gap-3">
-      <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+      <h3 className="text-[15px] leading-5.5 font-semibold text-foreground">
         {title}
       </h3>
       {children}
@@ -415,8 +396,8 @@ function SidebarSection({
   children: React.ReactNode;
 }) {
   return (
-    <section>
-      <h3 className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+    <section className="not-first:border-t not-first:border-hairline not-first:pt-5">
+      <h3 className="mb-3 text-[15px] leading-5.5 font-semibold text-foreground">
         {title}
       </h3>
       {children}
@@ -465,7 +446,7 @@ function TaskTitleField({
             setEditing(false);
           }
         }}
-        className="text-xl font-semibold tracking-tight"
+        className="h-10 text-xl font-semibold md:text-[25px]"
       />
     );
   }
@@ -481,7 +462,7 @@ function TaskTitleField({
           setEditing(true);
         }
       }}
-      className="block w-full cursor-text break-words text-left text-xl font-semibold leading-tight tracking-tight text-foreground hover:text-foreground/90"
+      className="ink-underline block cursor-text rounded-md text-left text-xl leading-[1.4] font-semibold wrap-anywhere text-foreground hover:text-foreground/90 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary/80 sm:text-[25px]"
     >
       <InlineMarkdown content={task.title} />
     </div>
@@ -517,13 +498,13 @@ function TaskDescriptionField({
   const descriptionLooksLikeMarkdown = looksLikeMarkdown(description);
 
   return (
-    <section className="rounded-xl border border-border bg-card/30 p-4">
+    <section className="task-detail-card">
       <SectionHeader title={t("task.detail.description")}>
         {!editing && hasDescription && (
           <button
             type="button"
             onClick={() => canWrite && setEditing(true)}
-            className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+            className="inline-flex items-center gap-1 text-[13px] text-accent-foreground hover:text-foreground"
             aria-label={t("common.edit")}
           >
             <Pencil className="h-3 w-3" />
@@ -551,7 +532,7 @@ function TaskDescriptionField({
           autoFocus
         />
       ) : hasDescription ? (
-        <div className="min-h-12 rounded-lg border border-border bg-background/70 p-4 text-sm leading-6">
+        <div className="min-h-10 pb-1 text-[15px] leading-6.5">
           {descriptionLooksLikeMarkdown ? (
             <MarkdownViewer
               content={description}
@@ -627,7 +608,7 @@ function TaskMetaGrid({
   const liaoranOwnsDate = isLiaoranOwned(task.assigneeId, metaAgents);
 
   return (
-    <div className="grid grid-cols-2 gap-x-3 gap-y-3">
+    <div className="grid grid-cols-1 gap-x-3 gap-y-5 min-[390px]:grid-cols-2">
       <CreatableMetaSelect
         icon={Folder}
         noneIcon={FolderX}
@@ -656,7 +637,7 @@ function TaskMetaGrid({
         nullable
         disabled={!task.projectId}
       />
-      <div className="col-span-2">
+      <div className="col-span-full">
         <DateField
           key={openDueSignal}
           defaultOpen={openDueSignal > 0}
@@ -837,23 +818,20 @@ function TaskCommentsThread({ task }: { task: Task }) {
   }
 
   return (
-    <section
-      ref={sectionRef}
-      className="rounded-xl border border-border bg-card/30 p-4"
-    >
+    <section ref={sectionRef} className="task-detail-card">
       <SectionHeader title={t("task.detail.activity")}>
         {timeline.length > TIMELINE_VISIBLE_TAIL && (
           <button
             type="button"
             onClick={focusTaskComposer}
-            className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+            className="inline-flex items-center gap-1 text-[13px] text-accent-foreground hover:text-foreground"
           >
             <ChevronDown className="size-3" />
             {t("terminal.jumpToLatest")}
           </button>
         )}
       </SectionHeader>
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-3">
         {hiddenCount > 0 && (
           <button
             type="button"
@@ -866,7 +844,7 @@ function TaskCommentsThread({ task }: { task: Task }) {
           </button>
         )}
         {timeline.length === 0 ? (
-          <p className="text-xs text-muted-foreground">
+          <p className="text-[13px] text-muted-foreground">
             {t("task.detail.noComments")}
           </p>
         ) : (
@@ -998,7 +976,7 @@ function TaskCommentsThread({ task }: { task: Task }) {
             }}
             placeholder={t("task.detail.addComment")}
             rows={2}
-            className="text-sm"
+            className="min-h-18 rounded-xl bg-card px-3.5 py-3 text-sm leading-5.5"
           />
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1016,7 +994,7 @@ function TaskCommentsThread({ task }: { task: Task }) {
               create.isPending ||
               agentActionPending
             }
-            className="gap-1.5"
+            className="h-8.5 gap-1.5 rounded-[10px] bg-primary-action text-primary-action-foreground"
           >
             {agentActionPending ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1035,7 +1013,7 @@ function TaskCommentsThread({ task }: { task: Task }) {
                 behavior: "smooth",
               })
             }
-            className="self-center inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+            className="self-center inline-flex items-center gap-1 text-[13px] text-accent-foreground hover:text-foreground"
           >
             <ChevronUp className="size-3" />
             {t("task.detail.timeline.backToTop")}
@@ -1166,10 +1144,8 @@ function TaskAttachmentsSection({
     <section
       {...dragProps}
       className={cn(
-        "rounded-xl border p-4",
-        isDragOver
-          ? "border-primary/60 bg-primary/5"
-          : "border-border bg-card/30",
+        "task-detail-card",
+        isDragOver && "border-primary/60 bg-primary/5",
       )}
     >
       <SectionHeader title={t("task.detail.attachments.title")}>
@@ -1190,7 +1166,7 @@ function TaskAttachmentsSection({
           disabled={uploadPending || !canWrite}
           onClick={() => fileInputRef.current?.click()}
           title={t("task.detail.attachments.upload")}
-          className="inline-flex h-6 items-center gap-1 rounded-md border border-border px-2 text-[11px] text-muted-foreground hover:bg-accent/40 disabled:opacity-50"
+          className="inline-flex h-7 items-center gap-1 rounded-lg border border-border px-2 text-[13px] text-accent-foreground hover:bg-accent/40 disabled:opacity-50"
         >
           {uploadPending ? (
             <Loader2 className="size-3 animate-spin" />
@@ -1212,7 +1188,7 @@ function TaskAttachmentsSection({
       )}
 
       {sorted.length === 0 ? (
-        <p className="text-xs text-muted-foreground">
+        <p className="rounded-[10px] border border-dashed border-border px-3 py-2.5 text-[13px] text-muted-foreground">
           {t("task.detail.attachments.dropHere")}
         </p>
       ) : (
@@ -1438,6 +1414,7 @@ function TaskAgentCluster({
         <PopoverTrigger
           render={
             <TaskOwnerButton
+              className="h-8.5 px-3.5 text-[13px]"
               label={buttonName}
               isBot={owner.isBot}
               highlighted={liaoranOwned}
@@ -1481,7 +1458,7 @@ function TaskAgentCluster({
               : openAgentTerminal(activeRun.id)
           }
           title={t(indicator.labelKey)}
-          className={`inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition ${RUN_INDICATOR_TONE_CLASSES[indicator.tone]}`}
+          className={`inline-flex h-8.5 items-center gap-1.5 rounded-full border px-3 text-[13px] font-medium transition ${RUN_INDICATOR_TONE_CLASSES[indicator.tone]}`}
         >
           <RunIndicatorIcon indicator={indicator} className="h-3 w-3" />
           <span>{t(indicator.labelKey)}</span>
@@ -1492,7 +1469,7 @@ function TaskAgentCluster({
           type="button"
           variant="outline"
           size="sm"
-          className="rounded-full text-xs"
+          className="h-8.5 rounded-full text-[13px]"
           aria-haspopup="dialog"
           onClick={() => openAgentTerminal(terminalRunId)}
         >

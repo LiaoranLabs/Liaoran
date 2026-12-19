@@ -22,7 +22,7 @@ import {
   SectionList,
   Text,
   View,
-  type ListRenderItem,
+  type SectionListRenderItem,
 } from "react-native";
 import {
   EMPTY_STATE_LIST_CONTAINER_CLASS,
@@ -39,8 +39,11 @@ import {
   type FlatReorderItem,
   type FlatReorderWrite,
 } from "../../../src/components/flat-reorderable-task-list";
-import { RowSeparator } from "../../../src/components/reorderable-task-common";
-import { taskSwipeHandlers } from "../../../src/components/task-list-common";
+import { TaskListRow } from "../../../src/components/reorderable-task-common";
+import {
+  TASK_LIST_CONTENT_STYLE,
+  taskSwipeHandlers,
+} from "../../../src/components/task-list-common";
 import { TaskListSectionHeader } from "../../../src/components/task-list-section-header";
 import { TaskRow } from "../../../src/components/task-row";
 import { TaskStatusNotice } from "../../../src/components/task-status-notice";
@@ -147,8 +150,12 @@ export default function Today() {
     },
     [filters.statuses, queue, updateStatus],
   );
-  const renderTaskItem = useCallback<ListRenderItem<Task>>(
-    ({ item }) => renderTaskRow(item),
+  const renderTaskItem = useCallback<SectionListRenderItem<Task, TodaySection>>(
+    ({ item, index, section }) => (
+      <TaskListRow first={index === 0} last={index === section.data.length - 1}>
+        {renderTaskRow(item)}
+      </TaskListRow>
+    ),
     [renderTaskRow],
   );
 
@@ -320,7 +327,10 @@ export default function Today() {
           keyExtractor={(item) => item.id}
           stickySectionHeadersEnabled
           contentOffset={hiddenSearchRowList.contentOffset}
-          contentContainerStyle={hiddenSearchRowList.contentContainerStyle}
+          contentContainerStyle={[
+            TASK_LIST_CONTENT_STYLE,
+            hiddenSearchRowList.contentContainerStyle,
+          ]}
           onContentSizeChange={hiddenSearchRowList.onContentSizeChange}
           onLayout={hiddenSearchRowList.onLayout}
           refreshing={listRefresh.refreshing}
@@ -339,8 +349,6 @@ export default function Today() {
             />
           )}
           renderItem={renderTaskItem}
-          ItemSeparatorComponent={RowSeparator}
-          contentContainerClassName="pb-8 flex-grow"
         />
       )}
 

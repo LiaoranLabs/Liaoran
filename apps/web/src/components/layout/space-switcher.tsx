@@ -56,7 +56,7 @@ export function SpaceSwitcher() {
         render={
           <button
             type="button"
-            className="flex max-w-52 items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="flex min-w-0 max-w-52 items-center gap-1 rounded-md px-1 py-1.5 text-sm text-foreground sm:gap-2 sm:rounded-l-none sm:border-l sm:border-hairline sm:pr-2 sm:pl-4 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             aria-label={
               invitationCount > 0
                 ? `${t("spaces.switchSpace")} · ${t("spaces.pendingInvitations")} (${invitationCount})`

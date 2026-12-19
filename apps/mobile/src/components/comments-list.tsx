@@ -60,7 +60,7 @@ import { ReportAiContentButton } from "./report-ai-content";
 import { Icon as UiIcon } from "./ui/icon";
 
 const COMPOSER_INPUT_STYLE = singleLineInputStyle({
-  height: 40,
+  height: 44,
   fontSize: 16,
   iosOpticalLift: 3,
 });
@@ -480,7 +480,7 @@ export function CommentComposerBar({
           {composerHint}
         </Text>
       )}
-      <View className="flex-row items-center gap-2 px-3 py-2">
+      <View className="flex-row items-center gap-2.5 px-4 py-2.5">
         <TextInput
           ref={inputRef}
           value={draft}
@@ -508,13 +508,17 @@ export function CommentComposerBar({
             busy: create.isPending,
           }}
           accessibilityLabel={t("task.detail.post")}
-          className="size-9 shrink-0 items-center justify-center rounded-full bg-primary active:opacity-80"
+          className="size-11 shrink-0 items-center justify-center rounded-full bg-primary-action active:opacity-80"
           style={{ opacity: submitDisabled ? 0.45 : 1 }}
         >
           {create.isPending || agentActionPending ? (
             <ActivityIndicator size="small" color="white" />
           ) : (
-            <UiIcon as={Send} className="text-primary-foreground" size={15} />
+            <UiIcon
+              as={Send}
+              className="text-primary-action-foreground"
+              size={17}
+            />
           )}
         </Pressable>
       </View>

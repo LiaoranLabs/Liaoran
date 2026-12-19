@@ -91,14 +91,6 @@ export const APP_THEMES = [
   { value: "forest", label: "Forest", colorScheme: "light" },
 ] as const satisfies readonly ThemeOption[];
 
-function halveAlpha(color: string): string {
-  const m = color.match(
-    /^rgba\((\s*\d+\s*),(\s*\d+\s*),(\s*\d+\s*),\s*([\d.]+)\s*\)$/,
-  );
-  if (!m) return color;
-  return `rgba(${m[1].trim()}, ${m[2].trim()}, ${m[3].trim()}, ${Number(m[4]) / 2})`;
-}
-
 function rgbChannels(color: string): string {
   const m = color.match(/^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i);
   if (!m) throw new Error(`Expected a #rrggbb color, got ${color}`);
@@ -147,6 +139,7 @@ function buildNativeVars(
     taskStatus,
     terminal,
   } = theme;
+  const vars = WEB_THEME_VARS[theme.name];
 
   return {
     "--background": colors.background,
@@ -157,21 +150,23 @@ function buildNativeVars(
     "--popover-foreground": colors.foreground,
     "--primary": colors.primary,
     "--primary-foreground": colors.primaryForeground,
+    "--primary-action": vars["--primary-action"],
+    "--primary-action-foreground": vars["--primary-action-foreground"],
     "--secondary": status.neutral.bg,
     "--secondary-foreground": colors.foreground,
     "--muted": status.neutral.bg,
     "--muted-foreground": colors.mutedForeground,
-    "--accent": status.neutral.bg,
-    "--accent-foreground": colors.foreground,
+    "--accent": vars["--accent"],
+    "--accent-foreground": vars["--accent-foreground"],
     "--destructive": colors.destructive,
-    "--destructive-foreground": colors.primaryForeground,
+    "--destructive-foreground": vars["--destructive-foreground"],
     "--border": colors.border,
     "--card-rgb": rgbChannels(colors.card),
     "--primary-rgb": rgbChannels(colors.primary),
     "--destructive-rgb": rgbChannels(colors.destructive),
     "--muted-foreground-rgb": rgbChannels(colors.mutedForeground),
 
-    "--hairline": halveAlpha(colors.border),
+    "--hairline": vars["--hairline"],
     "--input": colors.border,
     "--ring": colors.primary,
     "--overlay": colors.overlay,
@@ -274,73 +269,34 @@ function buildStatus(status: ThemeStatus) {
   };
 }
 
-const daylightStatus: ThemeStatus = {
-  danger: tone("#b91c1c", "rgba(239, 68, 68, 0.10)", "rgba(239, 68, 68, 0.30)"),
-  warning: tone(
-    "#b45309",
-    "rgba(245, 158, 11, 0.10)",
-    "rgba(245, 158, 11, 0.30)",
-  ),
-  success: tone(
-    "#047857",
-    "rgba(16, 185, 129, 0.10)",
-    "rgba(16, 185, 129, 0.30)",
-  ),
-  info: tone("#1d4ed8", "rgba(59, 130, 246, 0.10)", "rgba(59, 130, 246, 0.30)"),
-  discussion: tone(
-    "#0369a1",
-    "rgba(14, 165, 233, 0.10)",
-    "rgba(14, 165, 233, 0.30)",
-  ),
-  thinking: tone(
-    "#6d28d9",
-    "rgba(139, 92, 246, 0.10)",
-    "rgba(139, 92, 246, 0.30)",
-  ),
-  neutral: tone(
-    "#475569",
-    "rgba(100, 116, 139, 0.10)",
-    "rgba(100, 116, 139, 0.30)",
-  ),
-};
+function appStatus(name: "daylight" | "midnight"): ThemeStatus {
+  const vars = WEB_THEME_VARS[name];
+  const color = (key: "danger" | "warning" | "success" | "info" | "thinking") =>
+    tone(
+      vars[`--${key}-foreground`],
+      vars[`--${key}-bg`],
+      vars[`--${key}-border`],
+    );
+  const dark = name === "midnight";
+  return {
+    danger: color("danger"),
+    warning: color("warning"),
+    success: color("success"),
+    info: color("info"),
+    thinking: color("thinking"),
+    discussion: dark
+      ? tone("#38bdf8", "rgba(56, 189, 248, 0.10)", "rgba(56, 189, 248, 0.30)")
+      : tone("#0369a1", "rgba(14, 165, 233, 0.10)", "rgba(14, 165, 233, 0.30)"),
+    neutral: tone(
+      vars["--muted-foreground"],
+      vars["--muted"],
+      vars["--border"],
+    ),
+  };
+}
 
-const midnightStatus: ThemeStatus = {
-  danger: tone(
-    "#f87171",
-    "rgba(248, 113, 113, 0.10)",
-    "rgba(248, 113, 113, 0.30)",
-  ),
-  warning: tone(
-    "#fbbf24",
-    "rgba(251, 191, 36, 0.10)",
-    "rgba(251, 191, 36, 0.30)",
-  ),
-  success: tone(
-    "#34d399",
-    "rgba(52, 211, 153, 0.10)",
-    "rgba(52, 211, 153, 0.30)",
-  ),
-  info: tone(
-    "#93c5fd",
-    "rgba(147, 197, 253, 0.10)",
-    "rgba(147, 197, 253, 0.30)",
-  ),
-  discussion: tone(
-    "#38bdf8",
-    "rgba(56, 189, 248, 0.10)",
-    "rgba(56, 189, 248, 0.30)",
-  ),
-  thinking: tone(
-    "#a78bfa",
-    "rgba(167, 139, 250, 0.10)",
-    "rgba(167, 139, 250, 0.30)",
-  ),
-  neutral: tone(
-    "#94a3b8",
-    "rgba(148, 163, 184, 0.10)",
-    "rgba(148, 163, 184, 0.30)",
-  ),
-};
+const daylightStatus = appStatus("daylight");
+const midnightStatus = appStatus("midnight");
 
 const sepiaStatus: ThemeStatus = {
   danger: tone("#9a3412", "rgba(194, 65, 12, 0.10)", "rgba(194, 65, 12, 0.30)"),
@@ -402,8 +358,6 @@ const forestStatus: ThemeStatus = {
   ),
 };
 
-const daylightDueOverdue = tone("#991b1b", "#fef2f2", "#fecaca");
-const midnightDueOverdue = tone("#fca5a5", "#2a1517", "#7f1d1d");
 const sepiaDueOverdue = tone("#9a3412", "#f6e2d6", "#dda891");
 const forestDueOverdue = tone("#a02323", "#f3dddd", "#d89a9a");
 
@@ -413,13 +367,13 @@ export const themes: Record<AppThemeName, Theme> = {
     label: "Daylight",
     colorScheme: "light",
     colors: {
-      background: "#ffffff",
-      foreground: "#0f1011",
-      card: "#fafafa",
-      border: "rgba(0, 0, 0, 0.08)",
-      mutedForeground: "#52525b",
-      primary: "#5e6ad2",
-      primaryForeground: "#ffffff",
+      background: WEB_THEME_VARS.daylight["--background"],
+      foreground: WEB_THEME_VARS.daylight["--foreground"],
+      card: WEB_THEME_VARS.daylight["--card"],
+      border: WEB_THEME_VARS.daylight["--border"],
+      mutedForeground: WEB_THEME_VARS.daylight["--muted-foreground"],
+      primary: WEB_THEME_VARS.daylight["--primary"],
+      primaryForeground: WEB_THEME_VARS.daylight["--primary-foreground"],
       destructive: "#ef4444",
       completeAction: daylightStatus.success.fg,
       completeActionForeground: "#ffffff",
@@ -444,7 +398,7 @@ export const themes: Record<AppThemeName, Theme> = {
       low: daylightStatus.neutral,
     },
     due: {
-      overdue: daylightDueOverdue,
+      overdue: daylightStatus.danger,
       today: daylightStatus.warning,
     },
     recurrence: daylightStatus.success,
@@ -467,13 +421,13 @@ export const themes: Record<AppThemeName, Theme> = {
     label: "Midnight",
     colorScheme: "dark",
     colors: {
-      background: "#0f1011",
-      foreground: "#f7f8f8",
-      card: "#191a1b",
-      border: "rgba(255, 255, 255, 0.08)",
-      mutedForeground: "#8a8f98",
-      primary: "#5e6ad2",
-      primaryForeground: "#ffffff",
+      background: WEB_THEME_VARS.midnight["--background"],
+      foreground: WEB_THEME_VARS.midnight["--foreground"],
+      card: WEB_THEME_VARS.midnight["--card"],
+      border: WEB_THEME_VARS.midnight["--border"],
+      mutedForeground: WEB_THEME_VARS.midnight["--muted-foreground"],
+      primary: WEB_THEME_VARS.midnight["--primary"],
+      primaryForeground: WEB_THEME_VARS.midnight["--primary-foreground"],
       destructive: "#ef4444",
       completeAction: midnightStatus.success.fg,
       completeActionForeground: "#07110d",
@@ -498,7 +452,7 @@ export const themes: Record<AppThemeName, Theme> = {
       low: midnightStatus.neutral,
     },
     due: {
-      overdue: midnightDueOverdue,
+      overdue: midnightStatus.danger,
       today: midnightStatus.warning,
     },
     recurrence: midnightStatus.success,

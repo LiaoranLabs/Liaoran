@@ -68,14 +68,14 @@ export function MultiCheckFilter<T extends string>(props: {
             variant="outline"
             size="sm"
             className={cn(
-              "h-8 max-w-56 justify-between gap-2 px-2.5 text-xs",
+              "h-10 max-w-56 justify-between gap-1.5 rounded-xl bg-card px-2 text-[13px] @max-[64rem]/task-page:text-xs",
               active && "border-primary/40 bg-primary/10 text-foreground",
             )}
           />
         }
       >
         <span className="flex min-w-0 items-center gap-1.5">
-          <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
           <span className="truncate">{summary}</span>
         </span>
         <ChevronDown className="h-3 w-3 shrink-0 text-muted-foreground" />

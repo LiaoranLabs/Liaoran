@@ -9,15 +9,15 @@ import {
 } from "react-native";
 import type { ReorderableListRenderItemInfo } from "react-native-reorderable-list";
 import {
-  RowSeparator,
+  TaskListRow,
   ReorderableList,
   ReorderableRow,
   REORDER_CELL_ANIMATIONS,
   REORDER_PAN_ACTIVATE_AFTER_MS,
-  REORDERABLE_LIST_CONTENT_STYLE,
   useReorderPanGesture,
   useTaskReorder,
 } from "./reorderable-task-common";
+import { TASK_LIST_CONTENT_STYLE } from "./task-list-common";
 
 interface HiddenSearchRow {
   ref: Ref<FlatList<Task>>;
@@ -53,10 +53,19 @@ export function DraggableTaskList({
   const reorderPanGesture = useReorderPanGesture();
 
   const renderItem = useCallback(
-    ({ item }: ReorderableListRenderItemInfo<Task>) => (
-      <ReorderableRow>{(drag) => renderRow(item, drag)}</ReorderableRow>
+    ({ item, index }: ReorderableListRenderItemInfo<Task>) => (
+      <ReorderableRow>
+        {(drag) => (
+          <TaskListRow
+            first={index === 0}
+            last={index === effective.length - 1}
+          >
+            {renderRow(item, drag)}
+          </TaskListRow>
+        )}
+      </ReorderableRow>
     ),
-    [renderRow],
+    [effective.length, renderRow],
   );
 
   return (
@@ -71,13 +80,12 @@ export function DraggableTaskList({
       cellAnimations={REORDER_CELL_ANIMATIONS}
       ListHeaderComponent={header}
       ListEmptyComponent={empty}
-      ItemSeparatorComponent={RowSeparator}
       refreshControl={
         <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
       }
       contentOffset={hiddenSearchRow.contentOffset}
       contentContainerStyle={[
-        REORDERABLE_LIST_CONTENT_STYLE,
+        TASK_LIST_CONTENT_STYLE,
         hiddenSearchRow.contentContainerStyle,
       ]}
       onContentSizeChange={hiddenSearchRow.onContentSizeChange}

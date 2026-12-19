@@ -84,7 +84,7 @@ export function MetaSelect({
   };
   return (
     <div>
-      <div className="mb-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+      <div className="mb-1.5 text-[13px] font-medium text-muted-foreground">
         {t(labelKey)}
       </div>
       <Select
@@ -94,7 +94,7 @@ export function MetaSelect({
       >
         <SelectTrigger
           aria-label={t(labelKey)}
-          className="h-9 w-full rounded-md bg-background/60 px-3 text-sm"
+          className="w-full rounded-[10px] bg-background/50 px-2.5 text-sm data-[size=default]:h-10"
         >
           <SelectValue placeholder={noneLabel}>{renderTrigger}</SelectValue>
         </SelectTrigger>
@@ -208,7 +208,7 @@ export function DateField({
 
   return (
     <div>
-      <div className="mb-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+      <div className="mb-1.5 text-[13px] font-medium text-muted-foreground">
         {t(labelKey)}
       </div>
       <Popover open={open} onOpenChange={handleOpenChange}>
@@ -216,7 +216,7 @@ export function DateField({
           render={
             <button
               type="button"
-              className="inline-flex h-9 w-full items-center justify-between gap-2 rounded-md border border-input bg-background/60 px-3 text-sm hover:bg-accent/30"
+              className="inline-flex h-10 w-full items-center justify-between gap-2 rounded-[10px] border border-input bg-background/50 px-2.5 text-sm hover:bg-accent/30"
               aria-label={`${t(labelKey)}: ${display ?? t("task.detail.scheduleFor")}`}
             />
           }

@@ -19,15 +19,15 @@ export function EmptyState({
   hint,
 }: EmptyStateProps) {
   return (
-    <View className="min-h-64 justify-center rounded-xl border border-dashed border-border bg-card/30 px-6 py-10 items-center">
-      <View className="size-11 rounded-full bg-primary/10 items-center justify-center">
-        <Icon as={icon} size={20} className="text-primary" />
+    <View className="min-h-80 items-center justify-center rounded-[20px] border border-hairline bg-card px-5 py-9">
+      <View className="size-16 items-center justify-center rounded-full bg-warning">
+        <Icon as={icon} size={30} className="text-accent-foreground" />
       </View>
-      <Text variant="large" className="mt-4 text-center">
+      <Text variant="large" className="mt-5 text-center text-xl font-semibold">
         {title}
       </Text>
       {description && (
-        <Text variant="muted" className="text-center mt-2 leading-6">
+        <Text variant="muted" className="mt-3 text-center leading-6">
           {description}
         </Text>
       )}

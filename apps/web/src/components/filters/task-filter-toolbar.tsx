@@ -317,13 +317,13 @@ export function TaskFilterToolbar({
       )}
     >
       {!hidden.has("search") && (
-        <div className="relative min-w-52 max-w-md flex-1">
-          <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+        <div className="task-filter-search relative min-w-[min(13rem,100%)] grow">
+          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={user.search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder={t("filters.searchPlaceholder")}
-            className="h-8 pl-8 text-sm"
+            className="h-10 rounded-xl bg-card pl-9 text-ellipsis text-[13px] md:text-[13px]"
           />
         </div>
       )}

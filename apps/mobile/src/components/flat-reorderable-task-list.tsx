@@ -29,14 +29,14 @@ import { startOfDay } from "../lib/agenda";
 import { useSpaceLocalFirstClient } from "../lib/local-first";
 import { coerceTaskDate } from "../lib/task-dates";
 import {
-  REORDERABLE_LIST_CONTENT_STYLE,
   REORDER_CELL_ANIMATIONS,
   REORDER_PAN_ACTIVATE_AFTER_MS,
   ReorderableRow,
   ReorderableList,
-  RowSeparator,
+  TaskListRow,
   useReorderPanGesture,
 } from "./reorderable-task-common";
+import { TASK_LIST_CONTENT_STYLE } from "./task-list-common";
 
 export type FlatReorderItem =
   | { type: "header"; key: string; sectionKey: string; element: ReactElement }
@@ -196,13 +196,22 @@ export function FlatReorderableTaskList({
   );
 
   const renderItem = useCallback(
-    ({ item }: ReorderableListRenderItemInfo<FlatReorderItem>) =>
+    ({ item, index }: ReorderableListRenderItemInfo<FlatReorderItem>) =>
       item.type === "header" ? (
         item.element
       ) : (
-        <ReorderableRow>{(drag) => renderRow(item.task, drag)}</ReorderableRow>
+        <ReorderableRow>
+          {(drag) => (
+            <TaskListRow
+              first={effective[index - 1]?.type !== "task"}
+              last={effective[index + 1]?.type !== "task"}
+            >
+              {renderRow(item.task, drag)}
+            </TaskListRow>
+          )}
+        </ReorderableRow>
       ),
-    [renderRow],
+    [effective, renderRow],
   );
 
   return (
@@ -216,12 +225,8 @@ export function FlatReorderableTaskList({
       panGesture={panGesture}
       panActivateAfterLongPress={REORDER_PAN_ACTIVATE_AFTER_MS}
       cellAnimations={REORDER_CELL_ANIMATIONS}
-      ItemSeparatorComponent={RowSeparator}
       contentOffset={contentOffset}
-      contentContainerStyle={[
-        REORDERABLE_LIST_CONTENT_STYLE,
-        contentContainerStyle,
-      ]}
+      contentContainerStyle={[TASK_LIST_CONTENT_STYLE, contentContainerStyle]}
       onContentSizeChange={onContentSizeChange}
       onLayout={onListLayout}
       refreshControl={

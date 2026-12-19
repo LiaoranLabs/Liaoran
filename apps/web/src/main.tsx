@@ -17,6 +17,7 @@ import { bootOffline } from "./offline/runtime";
 import { queryClient } from "./query-client";
 import { retireServiceWorkers } from "./service-worker-retirement";
 import "@liaoran/shared/styles/globals.css";
+import "./components/task-layout.css";
 
 const mobileWebRedirectURL =
   getMobileWebAuthCallbackFallbackURL({
