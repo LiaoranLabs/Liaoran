@@ -136,8 +136,8 @@ export function WelcomeStar({
             <Defs>
               <LinearGradient id="blueLight" x1="0%" y1="0%" x2="30%" y2="100%">
                 <Stop stopColor="#a0e1ff" />
-                <Stop offset=".55" stopColor="#44b2ff" />
-                <Stop offset="1" stopColor="#1474d2" />
+                <Stop offset={0.55} stopColor="#44b2ff" />
+                <Stop offset={1} stopColor="#1474d2" />
               </LinearGradient>
             </Defs>
             <Path d={blueSection} fill="url(#blueLight)" />
@@ -181,8 +181,8 @@ export function WelcomeStar({
           <Defs>
             <RadialGradient id="glow">
               <Stop stopColor="#fff4c2" />
-              <Stop offset=".3" stopColor="#ffce51" stopOpacity=".75" />
-              <Stop offset="1" stopColor="#ffc751" stopOpacity="0" />
+              <Stop offset={0.3} stopColor="#ffce51" stopOpacity={0.75} />
+              <Stop offset={1} stopColor="#ffc751" stopOpacity={0} />
             </RadialGradient>
           </Defs>
           <Circle r={31} fill="url(#glow)" />
