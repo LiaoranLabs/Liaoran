@@ -68,6 +68,7 @@ function ThemedRootLayout({ theme }: { theme: Theme }) {
                     name="(auth)/login"
                     options={{ animation: "none" }}
                   />
+                  <Stack.Screen name="(app)" options={{ animation: "none" }} />
                 </Stack>
               </LocalFirstProvider>
             </QueryClientProvider>
