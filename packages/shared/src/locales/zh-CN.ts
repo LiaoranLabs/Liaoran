@@ -475,7 +475,7 @@ export const zhCN: TranslationDictionary = {
   "login.continueWithEmail": "使用邮箱继续",
   "login.otherMethods": "其他登录方式",
   "login.retry": "重试",
-  "mobile.welcome.description": "记下要做的事，让了然 AI 搭把手。",
+  "mobile.welcome.description": "待办清单 · 日历 · 了然",
   "mobile.welcome.organize":
     "轻点了然星标，把股市行情、会议记录和周末出游整理成今日待办",
   "mobile.welcome.replay": "回到便签，重看星光沿了然星标移动",

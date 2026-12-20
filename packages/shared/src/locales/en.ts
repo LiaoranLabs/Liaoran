@@ -488,7 +488,7 @@ export const en: TranslationDictionary = {
   "login.continueWithEmail": "Continue with email",
   "login.otherMethods": "Other sign-in options",
   "login.retry": "Try again",
-  "mobile.welcome.description": "Make a list. Let AI lend a hand.",
+  "mobile.welcome.description": "Make a list. Let [Liaoran] lend a hand.",
   "mobile.welcome.organize":
     "Tap the Liaoran star to turn stock updates, meeting notes, and weekend plans into today’s tasks",
   "mobile.welcome.replay": "Return to the notes and replay the star animation",

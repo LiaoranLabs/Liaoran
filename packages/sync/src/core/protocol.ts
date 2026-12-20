@@ -139,8 +139,8 @@ export async function* readNdjsonLines(
 ): AsyncGenerator<string> {
   if (!Number.isSafeInteger(maxLineLength) || maxLineLength <= 0)
     throw new Error("Invalid NDJSON line length limit");
-  const reader = body.getReader();
   const decoder = new TextDecoder();
+  const reader = body.getReader();
   let buffer = "";
   let finished = false;
   try {
