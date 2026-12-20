@@ -79,6 +79,7 @@ export function Welcome({ children }: { children: ReactNode }) {
               style={[
                 styles.display,
                 {
+                  width: "100%",
                   color: ink,
                   fontSize: compact ? 31 : 37,
                   marginTop: compact ? 12 : 24,
