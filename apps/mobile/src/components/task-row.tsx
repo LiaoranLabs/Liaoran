@@ -593,6 +593,8 @@ const TaskRowContent = memo(function TaskRowContent({
   const agentPill = activeAgentTask
     ? listAgentRunPill(activeAgentTask.status)
     : null;
+  const showOverdue =
+    !isClosed && !agentPill?.hidesOverdue && isOverdueTask(task, new Date());
 
   const hasMeta =
     showDateRepeatChip ||
@@ -1024,7 +1026,7 @@ const TaskRowContent = memo(function TaskRowContent({
 
         {hasMeta && (
           <View className="mt-1.5 flex-row flex-wrap items-center gap-x-2 gap-y-1">
-            {!isClosed && isOverdueTask(task, new Date()) && (
+            {showOverdue && (
               <View className="flex-row items-center gap-0.5 rounded-md bg-due-overdue px-1 py-px">
                 <UiIcon
                   as={Hourglass}
@@ -1203,6 +1205,7 @@ const TaskRowContent = memo(function TaskRowContent({
       locale,
       task.title,
       isClosed,
+      showOverdue,
       showDateRepeatChip,
       rowDate,
       dueDateAnimation,

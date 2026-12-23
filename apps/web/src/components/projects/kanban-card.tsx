@@ -101,6 +101,8 @@ export function KanbanCard({
   const isDone = task.status === "done";
   const isArchived = task.status === "archived";
   const closed = isDone || isArchived;
+  const showOverdue =
+    !closed && !runIndicator?.hidesOverdue && isOverdueTask(task, new Date());
   const closedOpacityClass = isDone
     ? "opacity-70"
     : isArchived
@@ -191,7 +193,7 @@ export function KanbanCard({
 
       {hasMetaLine && (
         <div className="pointer-events-none relative z-10 mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
-          {!closed && isOverdueTask(task, new Date()) && (
+          {showOverdue && (
             <span
               className="inline-flex items-center gap-1 rounded bg-due-overdue px-1.5 py-0.5 text-xs font-medium leading-none text-due-overdue-foreground"
               title={t("task.list.overdueHint")}

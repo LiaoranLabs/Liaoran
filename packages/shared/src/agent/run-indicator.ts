@@ -9,6 +9,7 @@ export interface AgentRunIndicator {
   tone: "neutral" | "warning" | "info";
   icon: "queued" | "spinner" | "reply" | "approval";
   spin: boolean;
+  hidesOverdue: boolean;
   labelKey: TranslationKey;
 }
 
@@ -18,6 +19,7 @@ const INDICATORS: Record<AgentRunIndicatorStatus, AgentRunIndicator> = {
     tone: "neutral",
     icon: "queued",
     spin: false,
+    hidesOverdue: true,
     labelKey: AGENT_TASK_STATUS_LABEL_KEYS.pending,
   },
   running: {
@@ -25,6 +27,7 @@ const INDICATORS: Record<AgentRunIndicatorStatus, AgentRunIndicator> = {
     tone: "warning",
     icon: "spinner",
     spin: true,
+    hidesOverdue: true,
     labelKey: AGENT_TASK_STATUS_LABEL_KEYS.running,
   },
   discussion: {
@@ -32,6 +35,7 @@ const INDICATORS: Record<AgentRunIndicatorStatus, AgentRunIndicator> = {
     tone: "info",
     icon: "reply",
     spin: false,
+    hidesOverdue: false,
     labelKey: AGENT_TASK_STATUS_LABEL_KEYS.discussion,
   },
   awaiting_approval: {
@@ -39,6 +43,7 @@ const INDICATORS: Record<AgentRunIndicatorStatus, AgentRunIndicator> = {
     tone: "info",
     icon: "approval",
     spin: false,
+    hidesOverdue: false,
     labelKey: AGENT_TASK_STATUS_LABEL_KEYS.awaiting_approval,
   },
 };

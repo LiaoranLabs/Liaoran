@@ -1,7 +1,10 @@
 import { LiaoranIcon } from "@/components/logo-mark";
 import type { Task, TaskStatus } from "@liaoran/shared";
 import { buildTaskUpdatePatch, formatRecurrenceLabel } from "@liaoran/shared";
-import { listAgentRunPill } from "@liaoran/shared/agent/run-indicator";
+import {
+  listAgentRunPill,
+  type AgentRunIndicator,
+} from "@liaoran/shared/agent/run-indicator";
 import {
   RUN_INDICATOR_TONE_CLASSES,
   RunIndicatorIcon,
@@ -313,14 +316,15 @@ function TaskOwnerChip({
   );
 }
 
-function TaskAgentPill({ taskId }: { taskId: string }) {
+function TaskAgentPill({
+  runId,
+  pill,
+}: {
+  runId: string;
+  pill: AgentRunIndicator;
+}) {
   const { t } = useI18n();
   const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
-  const { data: activeAgentTaskIds } = useActiveAgentTaskIds();
-  const run = activeAgentTaskIds?.get(taskId);
-  const pill = run ? listAgentRunPill(run.status) : null;
-  if (!run?.id || !pill) return null;
-  const runId = run.id;
 
   return (
     <button
@@ -339,7 +343,15 @@ function TaskAgentPill({ taskId }: { taskId: string }) {
   );
 }
 
-function TaskItemMeta({ task, closed }: { task: Task; closed: boolean }) {
+function TaskItemMeta({
+  task,
+  closed,
+  children,
+}: {
+  task: Task;
+  closed: boolean;
+  children: React.ReactNode;
+}) {
   const { t, locale } = useI18n();
   const { data: agents = [] } = useAgents();
   const { isOrganization } = useCurrentSpace();
@@ -410,20 +422,20 @@ function TaskItemMeta({ task, closed }: { task: Task; closed: boolean }) {
           isOrganization={isOrganization}
         />
       )}
-      <TaskAgentPill taskId={task.id} />
+      {children}
     </div>
   );
 }
 
 function TaskAttentionBadge({
   marker,
-  closed,
+  hideOverdue,
 }: {
   marker: ReturnType<typeof taskAttentionMarker>;
-  closed: boolean;
+  hideOverdue: boolean;
 }) {
   const { t } = useI18n();
-  if (marker === "overdue" && !closed) {
+  if (marker === "overdue" && !hideOverdue) {
     return (
       <span
         className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-due-overdue px-2 py-1 text-xs font-medium text-due-overdue-foreground"
@@ -518,6 +530,9 @@ export function TaskItem({
   } = useTaskItemEdits(storedTask);
   const rowRef = useRef<HTMLDivElement>(null);
   const ackLiaoran = useAckAgentReview();
+  const { data: activeAgentTaskIds } = useActiveAgentTaskIds();
+  const run = activeAgentTaskIds?.get(task.id);
+  const runIndicator = run ? listAgentRunPill(run.status) : null;
   const openTaskDetail = useUiStore((s) => s.openTaskDetail);
   const taskListFocusTaskId = useUiStore((s) => s.taskListFocusTaskId);
   const consumeTaskListFocus = useUiStore((s) => s.consumeTaskListFocus);
@@ -591,9 +606,16 @@ export function TaskItem({
             <InlineMarkdown content={task.title} />
           </span>
         </div>
-        <TaskItemMeta task={task} closed={closed} />
+        <TaskItemMeta task={task} closed={closed}>
+          {run?.id && runIndicator && (
+            <TaskAgentPill runId={run.id} pill={runIndicator} />
+          )}
+        </TaskItemMeta>
       </div>
-      <TaskAttentionBadge marker={attentionMarker} closed={closed} />
+      <TaskAttentionBadge
+        marker={attentionMarker}
+        hideOverdue={closed || !!runIndicator?.hidesOverdue}
+      />
       <TaskItemActions
         lastRunId={task.agentLastRunId}
         isArchived={isArchived}
