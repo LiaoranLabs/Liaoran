@@ -21,9 +21,18 @@ import { cn } from "@/lib/utils";
 const OPTION_CLASS =
   "flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-accent/40 disabled:cursor-not-allowed disabled:opacity-50";
 
+function LiaoranOwnerHint() {
+  return (
+    <span className="shrink-0 border-l border-border pl-1.5">
+      <LiaoranIcon className="size-3.5" />
+    </span>
+  );
+}
+
 export function TaskOwnerButton({
   label,
   isBot,
+  hasSecretary,
   highlighted,
   organization,
   className,
@@ -31,10 +40,12 @@ export function TaskOwnerButton({
 }: ComponentProps<"button"> & {
   label: string;
   isBot: boolean;
+  hasSecretary: boolean;
   highlighted: boolean;
   organization: boolean;
 }) {
   const { t } = useI18n();
+  const showMember = organization && !isBot;
   return (
     <button
       {...props}
@@ -50,12 +61,13 @@ export function TaskOwnerButton({
         className,
       )}
     >
-      {organization && !isBot ? (
+      {showMember ? (
         <UserRound className="size-3.5 shrink-0" />
       ) : (
         <LiaoranIcon className="size-3.5 shrink-0" />
       )}
       <span className="min-w-0 truncate">{label}</span>
+      {showMember && hasSecretary && <LiaoranOwnerHint />}
     </button>
   );
 }
@@ -165,6 +177,7 @@ export function OrganizationOwnerChip({
   const [open, setOpen] = useState(false);
   const selectionRef = useRef<string | null | undefined>(undefined);
   const { label, isBot } = useTaskOwnerLabel(assigneeId, agents);
+  const bots = agents.filter((agent) => agent.botConfig != null);
   const select = (id: string | null) => {
     if (disabled) return;
     selectionRef.current = id;
@@ -198,6 +211,7 @@ export function OrganizationOwnerChip({
           <UserRound className="size-4 shrink-0" />
         )}
         <span className="truncate">{label}</span>
+        {!isBot && bots.length > 0 && <LiaoranOwnerHint />}
       </PopoverTrigger>
       <PopoverContent align="start" className="w-72 p-2">
         <TaskMemberOwnerOptions
@@ -206,26 +220,24 @@ export function OrganizationOwnerChip({
           onSelect={select}
         />
         <div className="border-t border-border pt-1">
-          {agents
-            .filter((agent) => agent.botConfig != null)
-            .map((agent) => (
-              <button
-                key={agent.id}
-                type="button"
-                aria-pressed={agent.id === assigneeId}
-                disabled={disabled}
-                className={OPTION_CLASS}
-                onClick={() => select(agent.id)}
-              >
-                <LiaoranIcon className="size-4 shrink-0" />
-                <span className="min-w-0 flex-1 truncate">
-                  {getAgentDisplayName(agent, t("brand.agentName"))}
-                </span>
-                {agent.id === assigneeId ? (
-                  <Check className="size-3.5" />
-                ) : null}
-              </button>
-            ))}
+          {bots.map((agent) => (
+            <button
+              key={agent.id}
+              type="button"
+              aria-pressed={agent.id === assigneeId}
+              disabled={disabled}
+              className={OPTION_CLASS}
+              onClick={() => select(agent.id)}
+            >
+              <LiaoranIcon className="size-4 shrink-0" />
+              <span className="min-w-0 flex-1 truncate">
+                {getAgentDisplayName(agent, t("brand.agentName"))}
+              </span>
+              {agent.id === assigneeId ? (
+                <Check className="size-3.5" />
+              ) : null}
+            </button>
+          ))}
         </div>
       </PopoverContent>
     </Popover>

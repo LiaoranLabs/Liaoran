@@ -314,9 +314,6 @@ export function TaskMetaRows({
   const showAssignee = onAssigneeChange != null || onAssigneePress != null;
   const { data: agents } = useAgents();
   const secretary = findSecretaryAgent(agents ?? []);
-  const secretaryName = secretary
-    ? getAgentDisplayName(secretary, t("brand.agentName"))
-    : null;
   const assigneeName = useMemo(() => {
     if (!showAssignee) return null;
     if (assigneeId == null)
@@ -722,16 +719,13 @@ export function TaskMetaRows({
               />
             )}
             {toolbarExtras}
-            {!organization &&
-              showAssignee &&
-              assigneeId == null &&
-              secretary && (
-                <MetaToolbarButton
-                  icon={LiaoranIcon}
-                  label={secretaryName ?? secretary.name}
-                  onPress={handleAssigneePress}
-                />
-              )}
+            {showAssignee && secretary && (
+              <MetaToolbarButton
+                icon={LiaoranIcon}
+                label={getAgentDisplayName(secretary, t("brand.agentName"))}
+                onPress={handleAssigneePress}
+              />
+            )}
           </View>
         </View>
 

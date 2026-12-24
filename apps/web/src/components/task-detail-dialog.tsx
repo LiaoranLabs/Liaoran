@@ -1417,6 +1417,7 @@ function TaskAgentCluster({
               className="h-8.5 px-3.5 text-[13px]"
               label={buttonName}
               isBot={owner.isBot}
+              hasSecretary={Boolean(secretary)}
               highlighted={liaoranOwned}
               organization={isOrganization}
               disabled={controlsDisabled}
