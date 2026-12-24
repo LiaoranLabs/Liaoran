@@ -668,7 +668,7 @@ export function TaskMetaRows({
               ))}
             </View>
           )}
-          <View className="max-w-96 flex-row flex-wrap items-center justify-between gap-x-[3px] gap-y-2">
+          <View className="max-w-96 flex-row flex-wrap items-center justify-start gap-x-[3px] gap-y-2">
             {!hasSchedule && (
               <MetaToolbarButton
                 icon={Calendar}
