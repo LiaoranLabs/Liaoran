@@ -126,6 +126,7 @@ export const AgentToolRow = memo(function AgentToolRow({
     toolDetailState(toolName, display, open);
   const Icon = ICONS[display.kind];
   const { title } = display;
+  const time = formatStepTimestamp(timestamp);
   return (
     <div className="mt-1.5 min-w-0">
       <div className="group flex min-h-9 items-center gap-2 rounded-md px-1 hover:bg-muted/40">
@@ -141,9 +142,7 @@ export const AgentToolRow = memo(function AgentToolRow({
           onClick={() => setOpen(!expanded)}
           disabled={!hasDetail}
           aria-expanded={hasDetail ? expanded : undefined}
-          title={[title, display.summary, formatStepTimestamp(timestamp)]
-            .filter(Boolean)
-            .join(" · ")}
+          title={[title, display.summary, time].filter(Boolean).join(" · ")}
           data-browser={toolName === "browser"}
           className="group/heading flex min-w-0 flex-1 items-center gap-x-2 gap-y-0.5 py-1.5 text-left text-[13px] disabled:cursor-default data-[browser=true]:flex-wrap"
         >
@@ -195,6 +194,14 @@ export const AgentToolRow = memo(function AgentToolRow({
       )}
       {expanded && (
         <div className="ml-7 mt-1.5 min-w-0 space-y-2 border-l border-border pl-3">
+          {time && (
+            <time
+              dateTime={timestamp}
+              className="block font-mono text-[11px] tabular-nums text-tool-muted"
+            >
+              {time}
+            </time>
+          )}
           {detailError && <ToolText text={detailError} danger />}
           <ToolDetails details={display.details} />
         </div>

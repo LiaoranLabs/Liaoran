@@ -21,7 +21,10 @@ import {
   type RunTurn,
 } from "@liaoran/shared/agent/run-view";
 import { codeGroupDisplay } from "@liaoran/shared/agent/tool-display";
-import { formatStepTimestamp } from "@liaoran/shared/agent/timeline";
+import {
+  formatStepRange,
+  formatStepTimestamp,
+} from "@liaoran/shared/agent/timeline";
 import { looksLikeMarkdown } from "@liaoran/shared/agent/markdown";
 import { formatLocalDateTime } from "@liaoran/shared/util/date";
 import { MarkdownViewer } from "@/components/ui/markdown-viewer";
@@ -30,10 +33,15 @@ import { AgentToolRow } from "./tool-row";
 import { TechnicalDetails } from "./tools/tool-details";
 
 function Ts({ ts }: { ts: string }) {
+  const label = formatStepTimestamp(ts);
+  if (!label) return null;
   return (
-    <span className="shrink-0 select-none font-mono text-[10px] tabular-nums text-tool-muted">
-      {formatStepTimestamp(ts)}
-    </span>
+    <time
+      dateTime={ts}
+      className="shrink-0 select-none whitespace-nowrap font-mono text-[10px] tabular-nums text-tool-muted"
+    >
+      {label}
+    </time>
   );
 }
 
@@ -93,24 +101,28 @@ const MessageBubble = memo(function MessageBubble({
     <div
       className={`mt-4 flex ${isUser ? "justify-end" : "items-start gap-2.5"}`}
     >
-      {!isUser && <LiaoranIcon className="mt-1 size-4 shrink-0 text-tool-muted" />}
-      <div className={`min-w-0 ${isUser ? "max-w-[85%]" : "flex-1"}`}>
+      {!isUser && (
+        <LiaoranIcon className="mt-1 size-4 shrink-0 text-tool-muted" />
+      )}
+      <div
+        className={`min-w-0 ${isUser ? "flex max-w-[85%] flex-col items-end" : "flex-1"}`}
+      >
         <div
           className={`mb-1 flex items-center gap-2 ${isUser ? "justify-end" : ""}`}
         >
           {!isUser && author && (
-            <span className="text-xs font-medium text-tool-muted">
+            <span className="min-w-0 truncate text-xs font-medium text-tool-muted">
               {author}
             </span>
           )}
-          <span className={isUser ? "" : "ml-auto"}>
+          <span className={isUser ? "" : "ml-auto shrink-0"}>
             <Ts ts={timestamp} />
           </span>
         </div>
         <div
           className={`min-w-0 break-words text-sm leading-relaxed ${
             isUser
-              ? "rounded-2xl bg-muted px-4 py-2.5 text-foreground"
+              ? "max-w-full rounded-2xl bg-muted px-4 py-2.5 text-foreground"
               : "text-foreground"
           }`}
         >
@@ -164,13 +176,14 @@ function CodeGroupRow({ group }: { group: RunCodeGroup }) {
   const { t, locale } = useI18n();
   const [expanded, setExpanded] = useState(false);
   const { title, stages } = codeGroupDisplay(group, locale);
+  const time = formatStepRange(group.parts);
   return (
     <div className="mt-1.5 min-w-0">
       <button
         type="button"
         aria-expanded={expanded}
         onClick={() => setExpanded((value) => !value)}
-        title={title}
+        title={[title, time].filter(Boolean).join(" · ")}
         className="flex min-h-9 w-full items-center gap-2 rounded-md px-1 text-left text-[13px] hover:bg-muted/40"
       >
         <Code2 className="size-4 shrink-0 text-muted-foreground" />
@@ -189,6 +202,11 @@ function CodeGroupRow({ group }: { group: RunCodeGroup }) {
       </button>
       {expanded && (
         <div className="ml-3 border-l border-border pl-3">
+          {time && (
+            <div className="text-balance font-mono text-[11px] tabular-nums text-tool-muted">
+              {time}
+            </div>
+          )}
           <ol className="space-y-1.5 py-1">
             {stages.map((stage) => (
               <li

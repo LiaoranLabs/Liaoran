@@ -360,8 +360,10 @@ function formatDuration(ms: number): string {
 export function runHeaderSegments(input: RunHeaderInput): string[] {
   const segments: string[] = [];
   if (input.kind) segments.push(RUN_KIND_LABELS[input.kind] ?? input.kind);
-  const start = input.startedAt ?? input.createdAt ?? null;
-  if (start) segments.push(`started ${formatStepTimestamp(start)}`);
+  const start =
+    formatStepTimestamp(input.startedAt) ||
+    formatStepTimestamp(input.createdAt);
+  if (start) segments.push(`started ${start}`);
   if (input.startedAt && input.completedAt) {
     const ms =
       new Date(input.completedAt).getTime() -

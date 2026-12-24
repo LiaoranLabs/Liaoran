@@ -28,6 +28,7 @@ import {
   type ToolDisplay,
 } from "@liaoran/shared/agent/tool-display";
 import type { RunPart } from "@liaoran/shared/agent/run-view";
+import { formatStepTimestamp } from "@liaoran/shared/agent/timeline";
 import { planGateMessageKey } from "@liaoran/shared/agent/tool-results";
 import { useI18n } from "../lib/i18n";
 import { requestBillingPlans } from "../stores/billing-ui";
@@ -109,10 +110,11 @@ export const AgentToolRow = memo(function AgentToolRow({
   args,
   result,
   status,
+  timestamp,
   stepNumber,
 }: Pick<
   Extract<RunPart, { kind: "tool" }>,
-  "toolName" | "args" | "result" | "status"
+  "toolName" | "args" | "result" | "status" | "timestamp"
 > & { stepNumber?: number }) {
   const { t, locale } = useI18n();
   const display = useMemo(
@@ -122,6 +124,7 @@ export const AgentToolRow = memo(function AgentToolRow({
   const [open, setOpen] = useState<boolean | null>(null);
   const { expanded, hasDetail, summary, target, inlineError, detailError } =
     toolDetailState(toolName, display, open);
+  const time = expanded && formatStepTimestamp(timestamp);
   return (
     <View className="mt-1 min-w-0">
       <View className="flex-row items-center gap-2">
@@ -201,6 +204,11 @@ export const AgentToolRow = memo(function AgentToolRow({
       )}
       {expanded && (
         <View className="ml-6 mt-1 min-w-0 gap-2 border-l border-border pl-3">
+          {!!time && (
+            <Text className="font-mono text-[11px] tabular-nums text-muted-foreground">
+              {time}
+            </Text>
+          )}
           {detailError && <ToolText text={detailError} danger />}
           <ToolDetails details={display.details} />
         </View>

@@ -1,5 +1,8 @@
 import { looksLikeMarkdown } from "@liaoran/shared/agent/markdown";
-import { formatStepTimestamp } from "@liaoran/shared/agent/timeline";
+import {
+  formatStepRange,
+  formatStepTimestamp,
+} from "@liaoran/shared/agent/timeline";
 import { formatLocalDateTime } from "@liaoran/shared/util/date";
 import {
   Check,
@@ -27,9 +30,11 @@ import { Icon as UiIcon } from "./ui/icon";
 import { LiaoranIcon } from "./logo-mark";
 
 function Timestamp({ ts }: { ts: string }) {
+  const label = formatStepTimestamp(ts, { seconds: false });
+  if (!label) return null;
   return (
-    <Text className="text-terminal-muted text-[10px] font-mono">
-      {ts.slice(0, 5)}
+    <Text className="shrink-0 text-terminal-muted text-[10px] font-mono tabular-nums">
+      {label}
     </Text>
   );
 }
@@ -72,17 +77,20 @@ const RunMessageRow = memo(function RunMessageRow({
           />
         </View>
       )}
-      <View className={isUser ? "max-w-[85%]" : "min-w-0 flex-1"}>
+      <View className={isUser ? "max-w-[85%] items-end" : "min-w-0 flex-1"}>
         <View
           className={`mb-1 flex-row items-center gap-2 ${isUser ? "justify-end" : ""}`}
         >
           {!isUser && author ? (
-            <Text className="text-muted-foreground text-xs font-medium">
+            <Text
+              className="min-w-0 shrink text-muted-foreground text-xs font-medium"
+              numberOfLines={1}
+            >
               {author}
             </Text>
           ) : null}
           <View className={isUser ? "" : "ml-auto"}>
-            <Timestamp ts={formatStepTimestamp(timestamp)} />
+            <Timestamp ts={timestamp} />
           </View>
         </View>
         <View className={isUser ? "rounded-2xl bg-muted px-4 py-2.5" : ""}>
@@ -136,7 +144,7 @@ const RunReasoningRow = memo(function RunReasoningRow({
           </Text>
         )}
         <View className="ml-auto">
-          <Timestamp ts={formatStepTimestamp(ts)} />
+          <Timestamp ts={ts} />
         </View>
       </Pressable>
       {expanded ? (
@@ -253,6 +261,7 @@ function CodeGroupRow({ group }: { group: RunCodeGroup }) {
   const { t, locale } = useI18n();
   const [expanded, setExpanded] = useState(false);
   const { title, stages } = codeGroupDisplay(group, locale);
+  const time = expanded && formatStepRange(group.parts);
   return (
     <View className="mt-1 min-w-0">
       <Pressable
@@ -284,6 +293,11 @@ function CodeGroupRow({ group }: { group: RunCodeGroup }) {
       </Pressable>
       {expanded && (
         <View className="ml-2 border-l border-border pl-2">
+          {!!time && (
+            <Text className="font-mono text-[11px] tabular-nums text-muted-foreground">
+              {time}
+            </Text>
+          )}
           {stages.map((stage) => (
             <View
               key={stage.range}
@@ -342,6 +356,7 @@ function RunPartRow({ part }: { part: RunPart | RunCodeGroup }) {
           args={part.args}
           result={part.result}
           status={part.status}
+          timestamp={part.timestamp}
         />
       );
   }

@@ -4,14 +4,57 @@ import type { UIMessage } from "ai";
 import {
   buildRunView,
   groupCodeSteps,
+  runHeaderSegments,
   type BuildRunViewOpts,
 } from "./run-view.ts";
+import { formatStepRange, formatStepTimestamp } from "./timeline.ts";
 
 const timestamp = "2026-09-22T12:00:00.000Z";
 const opts: BuildRunViewOpts = {
   agentName: "Test agent",
   taskId: "task-1",
 };
+
+describe("terminal timestamps", () => {
+  it("keeps the local calendar date when a run crosses midnight", () => {
+    const start = new Date(2026, 11, 31, 23, 59, 58).toISOString();
+    const end = new Date(2027, 0, 1, 0, 0, 3).toISOString();
+    assert.equal(formatStepTimestamp(start), "2026-12-31 23:59:58");
+    assert.equal(formatStepTimestamp(end), "2027-01-01 00:00:03");
+    assert.equal(
+      formatStepRange([{ timestamp: start }, { timestamp: end }]),
+      "2026-12-31 23:59:58 – 2027-01-01 00:00:03",
+    );
+    assert.equal(
+      formatStepTimestamp(end, { seconds: false }),
+      "2027-01-01 00:00",
+    );
+    assert.deepEqual(
+      runHeaderSegments({ startedAt: start, completedAt: end }),
+      ["started 2026-12-31 23:59:58", "5s"],
+    );
+  });
+
+  it("omits repeated dates and identical times in a range", () => {
+    const start = { timestamp: new Date(2026, 8, 2, 8, 7, 6).toISOString() };
+    const end = { timestamp: new Date(2026, 8, 2, 8, 8, 5).toISOString() };
+    assert.equal(
+      formatStepRange([start, end]),
+      "2026-09-02 08:07:06 – 08:08:05",
+    );
+    assert.equal(formatStepRange([start, start]), "2026-09-02 08:07:06");
+    assert.equal(formatStepRange([]), "");
+  });
+
+  it("falls back to the creation date when the start time is invalid", () => {
+    const createdAt = new Date(2026, 8, 2, 8, 7, 6).toISOString();
+    assert.deepEqual(runHeaderSegments({ startedAt: "invalid", createdAt }), [
+      "started 2026-09-02 08:07:06",
+    ]);
+    assert.equal(formatStepTimestamp("invalid"), "");
+    assert.deepEqual(runHeaderSegments({}), []);
+  });
+});
 
 describe("buildRunView", () => {
   it("groups only adjacent successful code calls and keeps other steps in order", () => {
