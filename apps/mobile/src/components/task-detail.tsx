@@ -434,6 +434,7 @@ function TaskDetailContent({
 
         <AgentActivityBanner
           task={task}
+          onBeforeOpen={saveDrafts}
           onReplyPress={() => {
             setActivityToggled(true);
             requestAnimationFrame(() =>
@@ -776,7 +777,7 @@ function ReadOnlyTask({
           {t("spaces.readOnly")}
         </Text>
         <View className="flex-row items-center gap-2">
-          <TaskAgentTerminalButton task={task} />
+          <TaskAgentTerminalButton task={task} showRunning />
           <Pressable
             accessibilityRole="button"
             onPress={onClose}

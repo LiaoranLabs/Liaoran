@@ -1,7 +1,14 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { Linking, Pressable, ScrollView, Text, View } from "react-native";
+import {
+  Image,
+  Linking,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+} from "react-native";
 import { router } from "expo-router";
-import { ExternalLink, FileText } from "lucide-react-native";
+import { ChevronRight, ExternalLink, FileText } from "lucide-react-native";
 import { looksLikeMarkdown } from "@liaoran/shared/agent/markdown";
 import {
   TOOL_PREVIEW_ITEMS,
@@ -13,6 +20,10 @@ import type {
   ToolDetail,
   ToolTarget,
 } from "@liaoran/shared/agent/tool-display";
+import {
+  browserOutputText,
+  type BrowserDetail,
+} from "@liaoran/shared/agent/browser-display";
 import type { TranslationKey } from "@liaoran/shared/locales";
 import { useI18n } from "../lib/i18n";
 import { AgentTaskResults } from "./agent-task-results";
@@ -98,17 +109,23 @@ function More({
 export function ToolText({
   text,
   code = false,
+  plain = false,
   label,
   danger = false,
 }: {
   text: string;
   code?: boolean;
+  plain?: boolean;
   label?: TranslationKey;
   danger?: boolean;
 }) {
   const { t } = useI18n();
-  const [limit, setLimit] = useState(TOOL_PREVIEW_LINES);
-  const preview = useMemo(() => toolTextPreview(text, limit), [text, limit]);
+  const step = plain ? 5 : TOOL_PREVIEW_LINES;
+  const [limit, setLimit] = useState(step);
+  const preview = useMemo(
+    () => toolTextPreview(text, limit, plain ? 64 : 400),
+    [text, limit, plain],
+  );
   const textClass = danger ? "text-danger-foreground" : "text-foreground";
   return (
     <View className="min-w-0 overflow-hidden rounded-lg border border-border bg-muted">
@@ -128,7 +145,7 @@ export function ToolText({
         </ScrollView>
       ) : (
         <View className="p-3">
-          {looksLikeMarkdown(preview.text) ? (
+          {!plain && looksLikeMarkdown(preview.text) ? (
             <MarkdownViewer
               text={preview.text}
               textClassName={`text-sm leading-6 ${textClass}`}
@@ -140,7 +157,12 @@ export function ToolText({
           )}
         </View>
       )}
-      <More more={preview.hasMore} limit={limit} onChange={setLimit} />
+      <More
+        more={preview.hasMore}
+        limit={limit}
+        onChange={setLimit}
+        step={step}
+      />
     </View>
   );
 }
@@ -434,12 +456,114 @@ function CommandDetail({
   );
 }
 
+export function TechnicalDetails({ children }: { children: () => ReactNode }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  return (
+    <View className="gap-2">
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        onPress={() => setOpen((value) => !value)}
+        className="min-h-11 flex-row items-center gap-1 active:opacity-80"
+      >
+        <Icon
+          as={ChevronRight}
+          size={15}
+          className="text-muted-foreground"
+          style={{ transform: [{ rotate: open ? "90deg" : "0deg" }] }}
+        />
+        <Text className="text-xs text-muted-foreground">
+          {t("terminal.tool.technical")}
+        </Text>
+      </Pressable>
+      {open && children()}
+    </View>
+  );
+}
+
+function BrowserTechnical({ code, result }: BrowserDetail["technical"]) {
+  if (!code && !result) return null;
+  return (
+    <TechnicalDetails>
+      {() => (
+        <>
+          {!!code && (
+            <ToolText code label="terminal.tool.browserScript" text={code} />
+          )}
+          {!!result && (
+            <ToolText
+              code
+              label="terminal.tool.browserResponse"
+              text={browserOutputText(result)}
+            />
+          )}
+        </>
+      )}
+    </TechnicalDetails>
+  );
+}
+
+function BrowserResult({ detail }: { detail: BrowserDetail }) {
+  const { t } = useI18n();
+  const { page, text, items, screenshot, technical } = detail;
+  return (
+    <View className="min-w-0 gap-2">
+      {page && (
+        <View className="min-w-0">
+          {page.target ? (
+            <ToolLink
+              target={page.target}
+              label={page.label}
+              className="min-h-11 flex-row items-center gap-1.5"
+            >
+              <Text className="min-w-0 shrink text-sm font-medium text-primary">
+                {page.label}
+              </Text>
+              <Icon
+                as={ExternalLink}
+                size={13}
+                className="text-muted-foreground"
+              />
+            </ToolLink>
+          ) : (
+            <Text selectable className="text-sm font-medium text-foreground">
+              {page.label}
+            </Text>
+          )}
+          {!!page.detail && (
+            <Text selectable className="text-xs text-muted-foreground">
+              {page.detail}
+            </Text>
+          )}
+        </View>
+      )}
+      {screenshot && (
+        <Image
+          source={{ uri: screenshot }}
+          accessibilityLabel={t("terminal.tool.screenshot")}
+          resizeMode="contain"
+          className="h-56 w-full rounded-md"
+        />
+      )}
+      {detail.note && (
+        <Text className="text-xs text-muted-foreground">{detail.note}</Text>
+      )}
+      {!!text && <ToolText plain text={text} label="terminal.tool.pageText" />}
+      {items.length > 0 && <ItemDetail detail={{ kind: "items", items }} />}
+      <BrowserTechnical {...technical} />
+    </View>
+  );
+}
+
 export function ToolDetails({ details }: { details: ToolDetail[] }) {
   return (
     <View className="gap-2">
       {details.map((detail) => {
         const key = `${detail.kind}:${"label" in detail ? detail.label : ""}`;
         switch (detail.kind) {
+          case "browser":
+            return <BrowserResult key={key} detail={detail} />;
           case "gtd":
             return <AgentTaskResults key={key} result={detail.result} />;
           case "file":

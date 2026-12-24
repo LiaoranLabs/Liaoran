@@ -78,23 +78,44 @@ export interface RunTurn {
   parts: RunPart[];
 }
 
-export function isRunProcessPart(part: RunPart): boolean {
-  return part.kind === "reasoning" || part.kind === "tool";
+type CodeStep = Extract<RunPart, { kind: "tool" }> & {
+  toolName: "execute_code";
+  status: "done";
+};
+
+export interface RunCodeGroup {
+  kind: "code-group";
+  key: string;
+  parts: CodeStep[];
 }
 
-export function runTurnActivity(turn: RunTurn) {
-  let count = 0;
-  let firstKey: string | undefined;
-  let needsAttention = false;
-  for (const part of turn.parts) {
-    if (!isRunProcessPart(part)) continue;
-    count++;
-    firstKey ??= part.key;
-    if (part.kind === "tool" && part.status === "error") {
-      needsAttention = true;
+function isCompletedCode(part: RunPart): part is CodeStep {
+  return (
+    part.kind === "tool" &&
+    part.toolName === "execute_code" &&
+    part.status === "done"
+  );
+}
+
+export function groupCodeSteps(parts: RunPart[]): (RunPart | RunCodeGroup)[] {
+  const rows: (RunPart | RunCodeGroup)[] = [];
+  for (const part of parts) {
+    const previous = rows.at(-1);
+    if (!isCompletedCode(part)) {
+      rows.push(part);
+    } else if (previous?.kind === "code-group") {
+      previous.parts.push(part);
+    } else if (previous && isCompletedCode(previous)) {
+      rows[rows.length - 1] = {
+        kind: "code-group",
+        key: previous.key,
+        parts: [previous, part],
+      };
+    } else {
+      rows.push(part);
     }
   }
-  return { count, firstKey, needsAttention };
+  return rows;
 }
 
 export interface BuildRunViewOpts {

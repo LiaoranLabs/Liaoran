@@ -12,12 +12,18 @@ export function createExecuteCodeTool(deps: ToolDeps) {
   return tool({
     description: [
       "Run JavaScript in an isolated durable workspace. Write an async function body; return the result.",
+      "Use a direct tool for a single operation. Batch related work in one program and describe the goal in the title.",
       "The tools namespace is already imported from codemode:tools. Tool results contain text, isError, and details.",
       "Use tools for task data. node:fs/promises reads and writes the same shared user workspace as the file tools, within this run's file permissions.",
       `Available tools: ${Object.keys(tools).join(", ")}.`,
     ].join("\n"),
     inputSchema: typeboxSchema(
       Type.Object({
+        title: Type.String({
+          pattern: "\\S",
+          description:
+            "One short phrase in the user's language describing the purpose, e.g. 'Check economic releases' or 'Prepare the market brief'. Omit tool names, operation lists, temporary files, IDs and secrets.",
+        }),
         code: Type.String({ description: "JavaScript async function body." }),
       }),
     ),

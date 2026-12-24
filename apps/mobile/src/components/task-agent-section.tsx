@@ -87,12 +87,16 @@ function runStatusBadge(status: AgentTaskRow["status"]): StatusBadge {
 export function TaskAgentTerminalButton({
   task,
   onBeforeOpen,
+  showRunning = false,
 }: {
   task: Task;
   onBeforeOpen?: () => void;
+  showRunning?: boolean;
 }) {
   const { t } = useI18n();
   const { data: runs = [] } = useAgentTasks(task.id);
+  const running = findActiveAgentRun(runs)?.status === "running";
+  if (running && !showRunning) return null;
   const runId = taskTerminalRunId(task, runs);
   if (!runId) return null;
 
@@ -105,9 +109,13 @@ export function TaskAgentTerminalButton({
       }}
       className="min-h-11 flex-row items-center gap-1.5 rounded-md border border-border px-3 active:bg-muted"
     >
-      <UiIcon as={Logs} size={16} className="text-muted-foreground" />
+      {running ? (
+        <ActivityIndicator size="small" />
+      ) : (
+        <UiIcon as={Logs} size={16} className="text-muted-foreground" />
+      )}
       <Text className="text-foreground text-sm font-medium">
-        {t("terminal.open")}
+        {t(running ? "agentTask.status.running" : "terminal.open")}
       </Text>
     </Pressable>
   );
@@ -116,10 +124,11 @@ export function TaskAgentTerminalButton({
 export function AgentActivityBanner({
   task,
   onReplyPress,
+  onBeforeOpen,
 }: {
   task: Task;
-
   onReplyPress?: () => void;
+  onBeforeOpen?: () => void;
 }) {
   const { t, locale } = useI18n();
   const { data: rows = [] } = useAgentTasks(task.id);
@@ -151,7 +160,10 @@ export function AgentActivityBanner({
         onPress={
           isDiscussion && onReplyPress
             ? onReplyPress
-            : () => openAgentTerminal(active.id)
+            : () => {
+                onBeforeOpen?.();
+                openAgentTerminal(active.id);
+              }
         }
         className={cn(
           "mx-4 mt-3 flex-row items-center rounded-md border px-3.5 py-3 active:opacity-80",

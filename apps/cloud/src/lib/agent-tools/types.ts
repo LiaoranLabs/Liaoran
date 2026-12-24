@@ -1,7 +1,8 @@
 import type { Workspace } from "@cloudflare/computer";
 import type { ThinkWorkspace } from "@cloudflare/think";
 import type { WorkspaceFileAccess } from "../../agent/workspace-files";
-import type { Tool, ToolSet } from "ai";
+import type { ToolSet } from "ai";
+import type { BrowserTool } from "agents/browser/ai-sdk";
 import type { WebSearchSource } from "agents/websearch";
 import type { PostgresBinding, TenantDb } from "../../db";
 import type { PostedTaskComment } from "../../services/agent-question-settlement";
@@ -52,7 +53,7 @@ export interface ToolDeps {
   };
 
   skillTools?: ToolSet;
-  browser?: Tool;
+  browser?: BrowserTool;
 
   sandbox?: SandboxExecDeps | { blockedReason: string };
 }

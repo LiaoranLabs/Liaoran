@@ -1,30 +1,33 @@
 import { LiaoranIcon } from "@/components/logo-mark";
-import { Fragment, memo, useMemo, useState, type ReactNode } from "react";
+import { memo, useState, type ReactNode } from "react";
 import { isAiCreditBlockedRun } from "@liaoran/shared/agent/billing-block";
 import { AiCreditBlock } from "../billing/ai-credit-block";
 import {
   Check,
   ChevronDown,
   ChevronRight,
+  Code2,
   Loader2,
   Repeat2,
   Terminal,
 } from "lucide-react";
 import {
-  isRunProcessPart,
+  groupCodeSteps,
   runHeaderSegments,
-  runTurnActivity,
   type PlanItem,
+  type RunCodeGroup,
   type RunHeaderInput,
   type RunPart,
   type RunTurn,
 } from "@liaoran/shared/agent/run-view";
+import { codeGroupDisplay } from "@liaoran/shared/agent/tool-display";
 import { formatStepTimestamp } from "@liaoran/shared/agent/timeline";
 import { looksLikeMarkdown } from "@liaoran/shared/agent/markdown";
 import { formatLocalDateTime } from "@liaoran/shared/util/date";
 import { MarkdownViewer } from "@/components/ui/markdown-viewer";
 import { useI18n } from "@/lib/i18n";
 import { AgentToolRow } from "./tool-row";
+import { TechnicalDetails } from "./tools/tool-details";
 
 function Ts({ ts }: { ts: string }) {
   return (
@@ -157,8 +160,72 @@ const RecurringTriggerRow = memo(function RecurringTriggerRow({
   );
 });
 
-function renderPart(part: RunPart): ReactNode {
+function CodeGroupRow({ group }: { group: RunCodeGroup }) {
+  const { t, locale } = useI18n();
+  const [expanded, setExpanded] = useState(false);
+  const { title, stages } = codeGroupDisplay(group, locale);
+  return (
+    <div className="mt-1.5 min-w-0">
+      <button
+        type="button"
+        aria-expanded={expanded}
+        onClick={() => setExpanded((value) => !value)}
+        title={title}
+        className="flex min-h-9 w-full items-center gap-2 rounded-md px-1 text-left text-[13px] hover:bg-muted/40"
+      >
+        <Code2 className="size-4 shrink-0 text-muted-foreground" />
+        <span className="min-w-0 flex-1 text-balance wrap-anywhere font-medium">
+          {title}
+        </span>
+        <span className="shrink-0 rounded-md bg-muted px-1.5 py-0.5 text-[11px] tabular-nums text-muted-foreground">
+          {t("terminal.tool.codeSteps").replace(
+            "{count}",
+            String(group.parts.length),
+          )}
+        </span>
+        <ChevronRight
+          className={`size-3.5 shrink-0 text-muted-foreground ${expanded ? "rotate-90" : ""}`}
+        />
+      </button>
+      {expanded && (
+        <div className="ml-3 border-l border-border pl-3">
+          <ol className="space-y-1.5 py-1">
+            {stages.map((stage) => (
+              <li
+                key={stage.range}
+                className="flex items-baseline gap-2 text-[13px]"
+              >
+                <span className="min-w-7 shrink-0 text-right text-xs tabular-nums text-muted-foreground">
+                  {stage.range}
+                </span>
+                <span className="min-w-0 wrap-anywhere">
+                  {stage.title}
+                  {stage.subject && (
+                    <span className="ml-1.5 text-xs text-muted-foreground">
+                      {stage.subject}
+                    </span>
+                  )}
+                </span>
+              </li>
+            ))}
+          </ol>
+          <TechnicalDetails>
+            {() =>
+              group.parts.map(({ key, ...part }, index) => (
+                <AgentToolRow key={key} {...part} stepNumber={index + 1} />
+              ))
+            }
+          </TechnicalDetails>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function renderPart(part: RunPart | RunCodeGroup): ReactNode {
   switch (part.kind) {
+    case "code-group":
+      return <CodeGroupRow key={part.key} group={part} />;
     case "recurring-trigger":
       return (
         <RecurringTriggerRow
@@ -193,51 +260,6 @@ function renderPart(part: RunPart): ReactNode {
         />
       );
   }
-}
-
-function TurnRow({ turn, active }: { turn: RunTurn; active: boolean }) {
-  const { t } = useI18n();
-  const [open, setOpen] = useState<boolean | null>(null);
-  const activity = runTurnActivity(turn);
-  const expanded = open ?? (active || activity.needsAttention);
-  if (turn.parts.length === 0) return null;
-
-  return (
-    <section className="mt-6 first:mt-0" aria-label={t("terminal.activity")}>
-      {turn.parts.map((part) => (
-        <Fragment key={part.key}>
-          {part.key === activity.firstKey && (
-            <button
-              type="button"
-              aria-expanded={expanded}
-              onClick={() => setOpen(!expanded)}
-              className="mt-3 flex min-h-10 w-full items-center gap-2 rounded-md px-1 text-left text-xs text-tool-muted hover:bg-tool-surface-muted"
-            >
-              {active ? (
-                <Loader2 className="size-3.5 shrink-0 animate-spin" />
-              ) : (
-                <ChevronRight
-                  className={`size-3.5 shrink-0 transition-transform motion-reduce:transition-none ${expanded ? "rotate-90" : ""}`}
-                />
-              )}
-              <span>
-                {t(active ? "terminal.working" : "terminal.activity")}
-              </span>
-              <span className="rounded bg-muted px-1.5 py-0.5 tabular-nums">
-                {activity.count}
-              </span>
-              {activity.needsAttention && (
-                <span className="text-priority-urgent">
-                  {t("terminal.needsAttention")}
-                </span>
-              )}
-            </button>
-          )}
-          {(!isRunProcessPart(part) || expanded) && renderPart(part)}
-        </Fragment>
-      ))}
-    </section>
-  );
 }
 
 function PlanGlyph({ status }: { status: PlanItem["status"] }) {
@@ -340,15 +362,13 @@ export function RunFeed({
 
   return (
     <div>
-      {turns.map((turn, index) => (
-        <TurnRow
-          key={turn.key}
-          turn={turn}
-          active={
-            index === turns.length - 1 && (status === "running" || isStreaming)
-          }
-        />
-      ))}
+      {turns.map((turn) =>
+        turn.parts.length > 0 ? (
+          <div key={turn.key} className="mt-6 first:mt-0">
+            {groupCodeSteps(turn.parts).map(renderPart)}
+          </div>
+        ) : null,
+      )}
       {(status === "running" || isStreaming) && (
         <div
           role="status"

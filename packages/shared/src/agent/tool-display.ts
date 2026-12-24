@@ -1,7 +1,14 @@
-import type { TranslationKey } from "../locales/schema.ts";
+import {
+  defaultLocale,
+  translate,
+  type Locale,
+  type TranslationKey,
+} from "../locales/index.ts";
 import { SANDBOX_JOB_STATUS_LABEL_KEYS } from "./sandbox-tools.ts";
 import { formatByteSize } from "../billing/format.ts";
-import type { RunPart, ToolStatus } from "./run-view.ts";
+import { codeOperations, FILE_ACTIONS } from "./code-activity.ts";
+import { buildBrowserDisplay, type BrowserDetail } from "./browser-display.ts";
+import type { RunCodeGroup, RunPart, ToolStatus } from "./run-view.ts";
 import {
   getAgentName,
   getProjectName,
@@ -55,6 +62,7 @@ export interface ToolItem {
   target?: ToolTarget;
 }
 export type ToolDetail =
+  | BrowserDetail
   | { kind: "gtd"; result: GtdToolResult }
   | { kind: "items"; items: ToolItem[]; truncated?: boolean }
   | {
@@ -81,6 +89,7 @@ export type ToolDetail =
 export interface ToolDisplay {
   kind: ToolKind;
   titleKey: TranslationKey;
+  title: string;
   summary: string;
   status: ToolStatus;
   badge?: { label: TranslationKey; value: number; danger?: boolean };
@@ -90,7 +99,28 @@ export interface ToolDisplay {
   details: ToolDetail[];
 }
 
-type ToolInput = Pick<
+export function toolDetailState(
+  toolName: string,
+  display: ToolDisplay,
+  open: boolean | null,
+) {
+  const hasDetail = display.details.length > 0 || Boolean(display.error);
+  const browser = toolName === "browser";
+  const expanded =
+    hasDetail && (open ?? (display.status === "error" && !browser));
+  const showPage = browser && expanded;
+  return {
+    hasDetail,
+    expanded,
+    summary: showPage ? "" : display.summary,
+    target: showPage ? undefined : display.target,
+    inlineError:
+      !expanded || browser ? display.error?.split("\n", 1)[0] : undefined,
+    detailError: browser ? undefined : display.error,
+  };
+}
+
+export type ToolInput = Pick<
   Extract<RunPart, { kind: "tool" }>,
   "toolName" | "args" | "result" | "status"
 >;
@@ -118,6 +148,7 @@ const TOOLS: Record<string, [ToolKind, TranslationKey]> = {
   project_view: ["task", "terminal.tool.projectView"],
   web_search: ["web", "terminal.tool.search"],
   fetch_url: ["web", "terminal.tool.fetch"],
+  browser: ["web", "terminal.tool.browser"],
   sandbox: ["command", "terminal.tool.command"],
   sandbox_job: ["command", "terminal.tool.sandboxJob"],
   bash: ["command", "terminal.tool.command"],
@@ -148,6 +179,119 @@ function text(value: unknown): string {
 function firstLine(value: string): string {
   return value.split(/\r?\n/, 1)[0];
 }
+
+function attachmentTitle(result?: string) {
+  const output = parseToolObject(result);
+  const data = record(output?.data ?? output);
+  const value = record(data.value ?? data);
+  const details = record(value.details ?? value);
+  const attached = record(record(details.data ?? details).attached);
+  return text(attached.title) || text(attached.path).split("/").at(-1) || "";
+}
+
+const GENERIC_CODE_TITLE =
+  /^(?:(?:run|execute) (?:code|javascript)|(?:运行|执行)\s*(?:代码|javascript))$/i;
+
+function codeStep(input: ToolInput, locale: Locale) {
+  const { args } = input;
+  const purpose = firstLine(text(args.title) || text(args.description)).trim();
+  if (
+    purpose &&
+    !GENERIC_CODE_TITLE.test(purpose) &&
+    !/→|->|=>|:\/\/|(?:^|[\s/])\.\w|tools\.|^[{\[]/i.test(purpose)
+  )
+    return { action: "named", title: purpose, subject: "" };
+
+  const operations = codeOperations(text(args.code));
+  const visibleFile = (name: string) => {
+    const file = operations.get(name) ?? "";
+    return file.startsWith(".") ? "" : file;
+  };
+  const describe = (action: string, key: TranslationKey, subject = "") => ({
+    action,
+    title: translate(locale, key),
+    subject,
+  });
+
+  if (operations.has("attach_to_task")) {
+    const file = attachmentTitle(input.result) || visibleFile("attach_to_task");
+    return describe(
+      "attach",
+      "terminal.tool.attach",
+      file.startsWith(".") ? "" : file,
+    );
+  }
+  if (visibleFile("delete"))
+    return describe("delete", "terminal.tool.delete", visibleFile("delete"));
+  const names = [...operations.keys()]
+    .reverse()
+    .filter((name) => Object.hasOwn(TOOLS, name));
+  const main = names.find((name) => !FILE_ACTIONS.has(name));
+  if (main === "fetch_url")
+    return describe(
+      "research",
+      "terminal.tool.collectSources",
+      operations.get(main),
+    );
+  if (main) return describe(main, TOOLS[main][1], operations.get(main));
+  if (operations.has("delete") && !operations.has("write")) {
+    if (operations.get("read")?.startsWith("."))
+      return describe("cleanup", "terminal.tool.cleanupFiles");
+    return describe("delete", "terminal.tool.delete");
+  }
+  const file = names.find(visibleFile);
+  if (file) return describe(file, TOOLS[file][1], visibleFile(file));
+  if (names.length) return describe("data", "terminal.tool.processData");
+  return describe("code", "terminal.tool.executeCode");
+}
+
+export function codeGroupDisplay(group: RunCodeGroup, locale: Locale) {
+  const stages: (ReturnType<typeof codeStep> & {
+    start: number;
+    end: number;
+  })[] = [];
+  for (const [index, part] of group.parts.entries()) {
+    const step = codeStep(part, locale);
+    const previous = stages.at(-1);
+    if (
+      previous &&
+      previous.action === step.action &&
+      previous.title === step.title &&
+      (previous.subject === step.subject ||
+        (step.action === "research" && (!previous.subject || !step.subject)))
+    ) {
+      previous.end = index + 1;
+      previous.subject ||= step.subject;
+    } else {
+      stages.push({ ...step, start: index + 1, end: index + 1 });
+    }
+  }
+  const recent = stages.slice().reverse();
+  const main =
+    recent.find((stage) => stage.action === "named") ??
+    recent.find((stage) => stage.action === "attach") ??
+    recent.find(
+      (stage) => !["cleanup", "data", "code"].includes(stage.action),
+    ) ??
+    recent.find((stage) => stage.action === "data") ??
+    stages[0];
+  const title =
+    main.action === "attach" &&
+    stages.some(
+      (stage) => stage.action === "research" || stage.action === "web_search",
+    )
+      ? translate(locale, "terminal.tool.collectAndAttach")
+      : main.title;
+  return {
+    title: [title, main.subject].filter(Boolean).join(" · "),
+    stages: stages.map(({ start, end, title, subject }) => ({
+      range: start === end ? String(start) : `${start}–${end}`,
+      title,
+      subject,
+    })),
+  };
+}
+
 function shortId(value: unknown): string {
   return text(value).slice(0, 8);
 }
@@ -469,13 +613,18 @@ function contentDetails(
   return details;
 }
 
-export function buildToolDisplay(input: ToolInput): ToolDisplay {
+export function buildToolDisplay(
+  input: ToolInput,
+  locale: Locale = defaultLocale,
+): ToolDisplay {
   const { toolName, args, result, status } = input;
+  const planGate = parsePlanGateFeature(result ?? "");
+  if (toolName === "browser" && !planGate)
+    return buildBrowserDisplay(input, locale);
   const decoded = result?.startsWith("{") ? parseToolObject(result) : null;
   const envelope = parseToolEnvelope(decoded);
   const data = envelope ? envelope.data : result;
   const source = record(data);
-  const planGate = parsePlanGateFeature(result ?? "");
   const [kind, titleKey] = TOOLS[toolName] ?? [
     "generic",
     "terminal.tool.generic",
@@ -504,16 +653,24 @@ export function buildToolDisplay(input: ToolInput): ToolDisplay {
         { data: detailData, read, command },
         failed,
       );
+  const step = kind === "code" ? codeStep(input, locale) : undefined;
   const display: ToolDisplay = {
     kind,
     titleKey,
+    title: step?.title ?? translate(locale, titleKey),
     summary:
-      subject(toolName, args, data) || (kind === "generic" ? toolName : ""),
+      step?.subject ??
+      (subject(toolName, args, data) || (kind === "generic" ? toolName : "")),
     status: failed ? "error" : status,
     error,
     planGate,
     details,
   };
+  if (step?.action === "code") {
+    const lines = text(args.code).split("\n").length;
+    if (lines > 1)
+      display.badge = { label: "terminal.tool.lines", value: lines };
+  }
   if (["read", "write", "edit"].includes(toolName)) {
     const path =
       read && read.kind !== "error"

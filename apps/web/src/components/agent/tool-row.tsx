@@ -22,6 +22,7 @@ import {
 import { Link } from "react-router";
 import {
   buildToolDisplay,
+  toolDetailState,
   toolTargetLabel,
   type ToolKind,
   type ToolDisplay,
@@ -110,51 +111,62 @@ export const AgentToolRow = memo(function AgentToolRow({
   result,
   status,
   timestamp,
+  stepNumber,
 }: Pick<
   Extract<RunPart, { kind: "tool" }>,
   "toolName" | "args" | "result" | "status" | "timestamp"
->) {
-  const { t } = useI18n();
+> & { stepNumber?: number }) {
+  const { t, locale } = useI18n();
   const display = useMemo(
-    () => buildToolDisplay({ toolName, args, result, status }),
-    [toolName, args, result, status],
+    () => buildToolDisplay({ toolName, args, result, status }, locale),
+    [toolName, args, result, status, locale],
   );
   const [open, setOpen] = useState<boolean | null>(null);
-  const failed = display.status === "error";
-  const expanded = open ?? failed;
-  const hasDetail = display.details.length > 0 || Boolean(display.error);
+  const { expanded, hasDetail, summary, target, inlineError, detailError } =
+    toolDetailState(toolName, display, open);
   const Icon = ICONS[display.kind];
-  const title = t(display.titleKey);
+  const { title } = display;
   return (
     <div className="mt-1.5 min-w-0">
       <div className="group flex min-h-9 items-center gap-2 rounded-md px-1 hover:bg-muted/40">
-        <Icon className="size-4 shrink-0 text-muted-foreground" />
+        {stepNumber ? (
+          <span className="min-w-4 shrink-0 text-center text-xs tabular-nums text-muted-foreground">
+            {stepNumber}
+          </span>
+        ) : (
+          <Icon className="size-4 shrink-0 text-muted-foreground" />
+        )}
         <button
           type="button"
           onClick={() => setOpen(!expanded)}
           disabled={!hasDetail}
           aria-expanded={hasDetail ? expanded : undefined}
-          title={`${title} · ${display.summary} · ${formatStepTimestamp(timestamp)}`}
-          className="flex min-w-0 flex-1 items-center gap-2 py-1.5 text-left text-[13px] disabled:cursor-default"
+          title={[title, display.summary, formatStepTimestamp(timestamp)]
+            .filter(Boolean)
+            .join(" · ")}
+          data-browser={toolName === "browser"}
+          className="group/heading flex min-w-0 flex-1 items-center gap-x-2 gap-y-0.5 py-1.5 text-left text-[13px] disabled:cursor-default data-[browser=true]:flex-wrap"
         >
-          <span className="shrink-0 font-medium text-foreground">{title}</span>
-          {display.summary && (
-            <span className="min-w-0 flex-1 truncate text-muted-foreground">
-              {display.summary}
+          <span
+            className={`min-w-0 font-medium text-foreground ${expanded ? "wrap-anywhere" : "truncate"}`}
+          >
+            {title}
+          </span>
+          {summary && (
+            <span className="min-w-0 flex-1 truncate text-muted-foreground group-data-[browser=true]/heading:flex-auto group-data-[browser=true]/heading:text-xs">
+              {summary}
             </span>
           )}
           <ToolBadge badge={display.badge} />
         </button>
         <ToolState status={display.status} />
-        {display.target && (
+        {target && (
           <ToolLink
-            target={display.target}
+            target={target}
             className="rounded p-1 text-muted-foreground hover:text-foreground"
           >
             <ExternalLink className="size-3.5" />
-            <span className="sr-only">
-              {t(toolTargetLabel(display.target))}
-            </span>
+            <span className="sr-only">{t(toolTargetLabel(target))}</span>
           </ToolLink>
         )}
         {hasDetail && (
@@ -171,9 +183,9 @@ export const AgentToolRow = memo(function AgentToolRow({
           </button>
         )}
       </div>
-      {!expanded && display.error && (
-        <p className="ml-7 truncate text-xs text-danger-foreground">
-          {display.error.split("\n", 1)[0]}
+      {inlineError && (
+        <p className="ml-7 line-clamp-2 wrap-anywhere text-xs text-danger-foreground">
+          {inlineError}
         </p>
       )}
       {display.planGate && (
@@ -181,9 +193,9 @@ export const AgentToolRow = memo(function AgentToolRow({
           <PlanGate feature={display.planGate} />
         </div>
       )}
-      {expanded && hasDetail && (
+      {expanded && (
         <div className="ml-7 mt-1.5 min-w-0 space-y-2 border-l border-border pl-3">
-          {display.error && <ToolText text={display.error} danger />}
+          {detailError && <ToolText text={detailError} danger />}
           <ToolDetails details={display.details} />
         </div>
       )}

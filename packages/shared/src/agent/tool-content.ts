@@ -1,9 +1,13 @@
 export const TOOL_PREVIEW_LINES = 12;
 export const TOOL_PREVIEW_ITEMS = 5;
 
-export function toolTextPreview(text: string, limit: number) {
+export function toolTextPreview(
+  text: string,
+  limit: number,
+  charsPerLine = 400,
+) {
   const visible = text
-    .slice(0, limit * 400)
+    .slice(0, limit * charsPerLine)
     .split("\n", limit)
     .join("\n");
   return { text: visible, hasMore: visible.length < text.length };

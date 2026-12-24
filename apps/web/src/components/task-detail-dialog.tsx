@@ -1465,7 +1465,7 @@ function TaskAgentCluster({
           <span>{t(indicator.labelKey)}</span>
         </button>
       ) : null}
-      {terminalRunId && (
+      {terminalRunId && activeRun?.status !== "running" && (
         <Button
           type="button"
           variant="outline"

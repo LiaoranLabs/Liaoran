@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { buildToolDisplay } from "./tool-display.ts";
-import { toolErr, toolOk, toolText } from "./tool-results.ts";
+import type { RunCodeGroup } from "./run-view.ts";
+import { buildToolDisplay, codeGroupDisplay } from "./tool-display.ts";
+import { toolErr, toolOk, toolOutputFailed, toolText } from "./tool-results.ts";
 
 function display(
   toolName: string,
@@ -16,7 +17,392 @@ function display(
   });
 }
 
+function codeGroup(...scripts: string[]): RunCodeGroup {
+  return {
+    kind: "code-group",
+    key: "0",
+    parts: scripts.map((code, i) => ({
+      kind: "tool",
+      key: String(i),
+      timestamp: "",
+      toolName: "execute_code",
+      status: "done",
+      args: { code },
+    })),
+  };
+}
+
 describe("tool result normalization", () => {
+  it("uses a code step's purpose during execution and keeps the original program and result", () => {
+    const args = {
+      title: "Check launch deadlines",
+      code: "return await tools.tasks_list({})",
+    };
+    const input = {
+      toolName: "execute_code",
+      args,
+      status: "running" as const,
+    };
+    const live = buildToolDisplay(input);
+    const saved = display("execute_code", { exitCode: 0, value: 42 }, args);
+    assert.equal(live.title, args.title);
+    assert.equal(saved.title, live.title);
+    assert.equal(saved.summary, "");
+    assert.ok(
+      saved.details.some(
+        (item) => item.kind === "text" && item.text === args.code,
+      ),
+    );
+    assert.ok(
+      saved.details.some(
+        (item) => item.kind === "text" && item.text.includes("42"),
+      ),
+    );
+  });
+
+  it("recognizes historical tool and file operations without using quoted code or URL credentials", () => {
+    const args = {
+      title: "Run code",
+      code: [
+        'const example = "tools.delete({})";',
+        'const data = await tools["fetch_url"]({url:"https://user:password@example.org/report?token=secret"});',
+        'await fs.writeFile("/workspace/report.csv", data);',
+      ].join("\n"),
+    };
+    const input = { toolName: "execute_code", args, status: "done" as const };
+    assert.equal(buildToolDisplay(input).title, "Collect web sources");
+    assert.equal(buildToolDisplay(input).summary, "example.org");
+    assert.equal(buildToolDisplay(input, "zh-CN").title, "收集网页资料");
+    const fallback = display(
+      "execute_code",
+      {},
+      { code: 'const token = "secret";\nreturn token.length;' },
+    );
+    assert.equal(fallback.title, "Run JavaScript");
+    assert.equal(fallback.badge?.value, 2);
+  });
+
+  it("keeps adjacent code purposes in order and prefers a specific title", () => {
+    const group = codeGroup(
+      ...["tasks_list", "task_view", "task_update", "task_update"].map(
+        (name) => `return tools.${name}({})`,
+      ),
+    );
+    assert.equal(codeGroupDisplay(group, "zh-CN").title, "更新任务");
+    const summary = codeGroupDisplay(group, "en");
+    assert.equal(summary.title, "Update task");
+    assert.deepEqual(
+      summary.stages.map((stage) => stage.range),
+      ["1", "2", "3–4"],
+    );
+    group.parts.at(-1)!.args.title = "Reschedule next week's launch";
+    assert.equal(
+      codeGroupDisplay(group, "en").title,
+      "Reschedule next week's launch",
+    );
+    assert.equal(codeGroupDisplay(group, "en").stages.length, 4);
+    group.parts[2].args.title = group.parts[3].args.title;
+    assert.equal(codeGroupDisplay(group, "en").stages.at(-1)?.range, "3–4");
+  });
+
+  it("summarizes research, preparation and delivery across a series of scripts", () => {
+    const read = "await fs.readFile('/tmp/.dec23data');";
+    const fetchSource = "await tools.fetch_url({url:source});";
+    const remove = "await fs.unlink(tmp);";
+    const save = "await fs.writeFile('/tmp/.dec23data',data);";
+    const group = codeGroup(
+      read + fetchSource + remove,
+      read + fetchSource + remove + save,
+      read + fetchSource + remove + save,
+      "await tools.fetch_url({url:'https://www.bea.gov/data?token=hidden'}); await fs.readFile(path);" +
+        remove,
+      "await tools.read({path:source}); await tools.write({path:'/tmp/.dec23draft'});",
+      "await fs.readFile('/tmp/.dec23draft');",
+      read + "await tools.write({path:'/tmp/.dec23part'});",
+      "await fs.readFile(draft); await fs.writeFile(path,body); await tools.attach_to_task({path});",
+    );
+    group.parts[0].args.title =
+      "Read file · .dec23data → Read webpage → Delete file";
+    group.parts[1].args.title = "Write file · .dec23data";
+    assert.deepEqual(codeGroupDisplay(group, "zh-CN"), {
+      title: "收集资料并添加附件",
+      stages: [
+        { range: "1–4", title: "收集网页资料", subject: "www.bea.gov" },
+        { range: "5–7", title: "整理数据", subject: "" },
+        { range: "8", title: "附加文件", subject: "" },
+      ],
+    });
+    const cleanup = codeGroup(read + remove).parts[0];
+    assert.equal(buildToolDisplay(cleanup).title, "Clean up working files");
+    group.parts.push(cleanup);
+    assert.equal(
+      codeGroupDisplay(group, "en").title,
+      "Collect sources and attach a file",
+    );
+    assert.equal(codeGroupDisplay(group, "en").stages.at(-1)?.range, "9");
+  });
+
+  it("preserves distinct sources, user files and returned attachment names", () => {
+    const group = codeGroup(
+      'await tools.fetch_url({url:source}); await tools.fetch_url({url:"https://a.example.org/"});',
+      'await tools.fetch_url({url:"https://b.example.org/"});',
+      'await tools.attach_to_task({path:"/tmp/.draft"})',
+    );
+    group.parts[2].result = JSON.stringify(
+      toolOk({
+        value: {
+          details: toolOk({
+            attached: { title: "Market report", path: "/files/report.pdf" },
+          }),
+        },
+      }),
+    );
+    const summary = codeGroupDisplay(group, "en");
+    assert.deepEqual(
+      summary.stages.map((s) => s.subject),
+      ["a.example.org", "b.example.org", "Market report"],
+    );
+    assert.equal(
+      summary.title,
+      "Collect sources and attach a file · Market report",
+    );
+    const deletion = display(
+      "execute_code",
+      {},
+      { code: 'await fs.unlink("/files/old.csv");' },
+    );
+    assert.equal(deletion.title, "Delete file");
+    assert.equal(deletion.summary, "old.csv");
+    assert.equal(
+      display("execute_code", {}, { code: "await fs.unlink(path);" }).title,
+      "Delete file",
+    );
+  });
+
+  it("distinguishes a failed Chrome page from a completed browser script", () => {
+    const url = "https://www.nyse.com/markets/hours-calendars";
+    const code = `async () => { await browser.cdp({method:'Target.createTarget',params:{url:'${url}'}}); return browser.cdp({method:'Runtime.evaluate'}); }`;
+    const input = { toolName: "browser", args: { code } };
+    const live = buildToolDisplay({ ...input, status: "running" });
+    assert.equal(live.kind, "web");
+    assert.equal(live.title, "Open webpage");
+    assert.equal(live.summary, "www.nyse.com/markets/hours-calendars");
+    const value = {
+      url: "chrome-error://chromewebdata/",
+      title: "www.nyse.com",
+      text: "This site can’t be reached\nThe connection was reset.\nERR_CONNECTION_RESET",
+    };
+    const output = {
+      status: "completed",
+      result: { result: { type: "object", value } },
+    };
+    assert.ok(toolOutputFailed("browser", output));
+    const saved = buildToolDisplay(
+      { ...input, status: "done", result: JSON.stringify(output) },
+      "zh-CN",
+    );
+    assert.equal(saved.title, "打开网页");
+    assert.equal(saved.summary, live.summary);
+    assert.equal(saved.status, "error");
+    assert.equal(saved.error, "连接已重置，网页未能加载。");
+    assert.deepEqual(saved.target, { kind: "url", value: url });
+    const [detail] = saved.details;
+    assert.ok(detail.kind === "browser");
+    assert.equal(detail.page?.label, live.summary);
+    assert.equal(detail.text, "");
+    assert.equal(detail.technical.code, code);
+    assert.deepEqual(JSON.parse(detail.technical.result!), output);
+  });
+
+  it("uses the final page after navigation and ignores error codes in normal content", () => {
+    const result = display(
+      "browser",
+      {
+        status: "completed",
+        result: {
+          url: "https://docs.example.org/help?session=private#section",
+          title: "Network errors",
+          text: "How to fix ERR_CONNECTION_RESET",
+        },
+      },
+      {
+        code: 'browser.cdp({method:"Page.navigate",params:{url:"https://example.org"}})',
+      },
+    );
+    assert.equal(result.status, "done");
+    assert.equal(result.error, undefined);
+    assert.equal(result.summary, "Network errors · docs.example.org");
+    const [detail] = result.details;
+    assert.ok(detail.kind === "browser");
+    assert.equal(detail.text, "How to fix ERR_CONNECTION_RESET");
+    assert.equal(detail.page?.detail, "docs.example.org/help");
+    assert.equal(
+      result.target?.value,
+      "https://docs.example.org/help?session=private#section",
+    );
+  });
+
+  it("keeps browser errors visible and excludes internal or credentialed links", () => {
+    const result = display(
+      "browser",
+      { status: "completed", result: { errorText: "net::ERR_TIMED_OUT" } },
+      {
+        code: 'browser.cdp({method:"Page.navigate", params:{url:"https://user:secret@example.org/?token=secret"}})',
+      },
+    );
+    assert.equal(result.summary, "example.org");
+    assert.equal(result.target, undefined);
+    assert.equal(result.error, "The page took too long to respond.");
+    const internal = display("browser", {
+      status: "completed",
+      result: { url: "chrome-error://chromewebdata/" },
+    });
+    assert.equal(internal.target, undefined);
+    assert.equal(internal.error, "Page failed to load");
+    const failed = display("browser", {
+      status: "error",
+      error: "Browser session expired",
+    });
+    assert.equal(failed.status, "error");
+    assert.equal(failed.error, "The browser could not complete this step.");
+  });
+
+  it("keeps the purpose and unwraps browser text without exposing script metadata", () => {
+    const args = {
+      title: "Check holiday hours",
+      code: "return browser.cdp({method:'Runtime.evaluate'})",
+    };
+    const input = { toolName: "browser", args, status: "running" as const };
+    assert.equal(buildToolDisplay(input).title, args.title);
+    const value = {
+      title: "Trading hours",
+      url: "https://example.org/calendar",
+      text: "Monday   9:30–16:00\nThursday   Closed",
+    };
+    const result = display(
+      "browser",
+      {
+        status: "completed",
+        executionId: "private-id",
+        result: { result: { type: "object", value } },
+      },
+      args,
+    );
+    assert.equal(result.title, args.title);
+    assert.equal(result.summary, "Trading hours · example.org");
+    const [detail] = result.details;
+    assert.ok(detail.kind === "browser");
+    assert.equal(detail.text, "Monday 9:30–16:00\nThursday Closed");
+    assert.equal(detail.page?.target?.value, value.url);
+    const plain = display(
+      "browser",
+      {
+        status: "completed",
+        result: { result: { type: "string", value: "Closed on Thursday" } },
+      },
+      args,
+    );
+    assert.ok(plain.details[0].kind === "browser");
+    assert.equal(plain.details[0].text, "Closed on Thursday");
+  });
+
+  it("returns readable links and tabs without browser internals", () => {
+    const links = display("browser", {
+      status: "completed",
+      result: {
+        url: "https://example.org",
+        links: [
+          { text: "Trading calendar", href: "/hours" },
+          { text: "Credentials", href: "javascript:void(0)" },
+        ],
+      },
+    });
+    const [detail] = links.details;
+    assert.ok(detail.kind === "browser");
+    assert.equal(detail.items.length, 1);
+    assert.equal(detail.items[0].label, "Trading calendar");
+    assert.equal(detail.items[0].target?.value, "https://example.org/hours");
+    const tabs = display(
+      "browser",
+      {
+        status: "completed",
+        result: {
+          targetInfos: [
+            {
+              targetId: "tab",
+              type: "page",
+              title: "Markets",
+              url: "https://example.org/markets",
+            },
+            {
+              targetId: "frame",
+              type: "iframe",
+              title: "Frame",
+              url: "https://example.org/frame",
+            },
+          ],
+        },
+      },
+      { code: "browser.cdp({method:'Target.getTargets'})" },
+    );
+    assert.equal(tabs.title, "List browser tabs");
+    assert.ok(tabs.details[0].kind === "browser");
+    assert.deepEqual(
+      tabs.details[0].items.map((item) => item.label),
+      ["Markets"],
+    );
+  });
+
+  it("normalizes browser actions without promoting input values or protocol IDs", () => {
+    for (const [method, params, title] of [
+      ["Runtime.evaluate", "expression:'element.click()'", "Click on the page"],
+      [
+        "Runtime.evaluate",
+        "expression:'window.scrollBy(0, 500)'",
+        "Scroll the page",
+      ],
+      ["Input.insertText", "text:'sensitive input'", "Fill in a field"],
+    ]) {
+      const code = `await browser.cdp({method:'Page.enable'}); return browser.cdp({method:'${method}',params:{${params}}})`;
+      const result = display(
+        "browser",
+        {
+          status: "completed",
+          executionId: "internal",
+          result: { frameId: "frame" },
+        },
+        { code },
+      );
+      assert.equal(result.title, title);
+      assert.equal(result.summary, "");
+      const [detail] = result.details;
+      assert.ok(detail.kind === "browser");
+      assert.equal(detail.note, "The browser returned no page content.");
+      assert.equal(detail.technical.code, code);
+    }
+  });
+
+  it("reserves browser image previews for embedded screenshots from the SDK", () => {
+    const screenshot = {
+      type: "browser_screenshot",
+      mediaType: "image/png",
+      data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+    };
+    const detail = display("browser", {
+      status: "completed",
+      result: screenshot,
+    }).details[0];
+    assert.ok(detail.kind === "browser");
+    assert.equal(detail.screenshot, `data:image/png;base64,${screenshot.data}`);
+    assert.equal(detail.text, "");
+    const invalid = display("browser", {
+      status: "completed",
+      result: { ...screenshot, mediaType: "image/svg+xml" },
+    }).details[0];
+    assert.ok(invalid.kind === "browser");
+    assert.equal(invalid.screenshot, undefined);
+  });
+
   it("keeps research sources while excluding unsafe link targets", () => {
     const result = display("web_search", {
       kind: "web_search",

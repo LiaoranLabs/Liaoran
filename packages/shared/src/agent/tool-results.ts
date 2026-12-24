@@ -411,6 +411,45 @@ export function isCommandTool(toolName: string): boolean {
   return ["sandbox", "sandbox_job", "bash", "exec", "run_skill_script"].includes(toolName);
 }
 
+export function parseBrowserResult(raw: unknown) {
+  const output = parseToolObject(raw);
+  const response = parseToolObject(output?.result);
+  const remote = parseToolObject(response?.result) ?? response;
+  const value = remote?.value ?? output?.result ?? raw;
+  const page = parseToolObject(value);
+  const url =
+    typeof page?.url === "string"
+      ? page.url
+      : typeof value === "string" && /^https?:\/\/\S+$/i.test(value)
+        ? value
+        : "";
+  const title = typeof page?.title === "string" ? page.title : "";
+  const exception = parseToolObject(response?.exceptionDetails);
+  const error =
+    (typeof output?.error === "string" && output.error.trim()) ||
+    (typeof exception?.text === "string" && exception.text) ||
+    undefined;
+  const errorText =
+    typeof response?.errorText === "string" ? response.errorText : "";
+  const loadFailed =
+    url.startsWith("chrome-error://") ||
+    Boolean(errorText) ||
+    Boolean(error?.includes("net::ERR_"));
+  const pageText = typeof page?.text === "string" ? page.text : "";
+  const errorCode = loadFailed
+    ? (errorText || error || pageText).match(/\bERR_[A-Z0-9_]+\b/)?.[0]
+    : undefined;
+  return {
+    value: page ?? value,
+    url,
+    title,
+    loadFailed,
+    errorCode,
+    error,
+    failed: loadFailed || Boolean(error) || output?.status === "error",
+  };
+}
+
 export function toolOutputFailed(toolName: string, output: unknown): boolean {
   if (typeof output === "string" && output.startsWith(PLAN_GATE_BLOCK_MARKER))
     return true;
@@ -419,8 +458,9 @@ export function toolOutputFailed(toolName: string, output: unknown): boolean {
   if (envelope.ok === false) return true;
   const data = parseToolObject(envelope.ok === true ? envelope.data : envelope);
   if (!data) return false;
+  if (toolName === "browser") return parseBrowserResult(data).failed;
   if (typeof data.error === "string" && data.error.trim()) return true;
-  if (isCommandTool(toolName)) {
+  if (isCommandTool(toolName) || toolName === "execute_code") {
     return (
       Boolean(data.error) ||
       (typeof data.exitCode === "number" && data.exitCode !== 0)

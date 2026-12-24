@@ -31,7 +31,7 @@ const SANDBOX_PRIMER = {
 
 const CODE_EXECUTION_PRIMER = [
   "",
-  "Batch operations: when a task needs many tool calls (e.g. triaging dozens of tasks), prefer the execute_code tool — write one TypeScript program that calls tools.* / state.* instead of issuing tool calls one by one.",
+  "Use direct tools for individual actions. For computation or many related calls, batch the work in one execute_code JavaScript program using tools.*. Title each program with its user-facing purpose in the response language, omitting intermediate file operations. Reuse the title for retries or further batches of the same step.",
 ];
 
 const NO_PROJECT_LINE =

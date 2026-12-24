@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import type { UIMessage } from "ai";
 import {
   buildRunView,
-  runTurnActivity,
+  groupCodeSteps,
   type BuildRunViewOpts,
 } from "./run-view.ts";
 
@@ -14,7 +14,83 @@ const opts: BuildRunViewOpts = {
 };
 
 describe("buildRunView", () => {
-  it("retains failed tool payloads and marks their turn for attention", () => {
+  it("groups only adjacent successful code calls and keeps other steps in order", () => {
+    function step(
+      id: string,
+      output?: unknown,
+      toolName = "execute_code",
+    ): UIMessage {
+      const tool = {
+        type: "dynamic-tool" as const,
+        toolName,
+        toolCallId: id,
+        input: { title: id, code: "return 42" },
+      };
+      return {
+        id,
+        role: "assistant",
+        parts: [
+          output === undefined
+            ? { ...tool, state: "input-available" }
+            : { ...tool, state: "output-available", output },
+        ],
+      };
+    }
+    const success = { ok: true, data: { exitCode: 0 } };
+    const messages: UIMessage[] = [
+      step("first", success),
+      {
+        id: "thinking",
+        role: "assistant",
+        parts: [{ type: "reasoning", text: "Checking" }],
+      },
+      step("second", success),
+      step("third", success),
+      step("fourth", success),
+      step("failed", { ok: true, data: { exitCode: 1 } }),
+      step("retry", success),
+      step("read", success, "read"),
+      step("fifth", success),
+      {
+        id: "update",
+        role: "assistant",
+        parts: [{ type: "text", text: "Progress" }],
+      },
+      step("sixth", success),
+      step("gate", "[plan-upgrade-required] feature=codeExecution"),
+      step("running"),
+    ];
+    const turn = buildRunView(messages, () => timestamp, opts).turns[0];
+    const rows = groupCodeSteps(turn.parts);
+    const group = rows[2];
+    assert.ok(group.kind === "code-group");
+    assert.equal(group.parts.length, 3);
+    assert.equal(group.key, turn.parts[2].key);
+    assert.deepEqual(
+      rows.flatMap((part) =>
+        part.kind === "code-group" ? part.parts : [part],
+      ),
+      turn.parts,
+    );
+    assert.deepEqual(
+      rows.map((part) => (part.kind === "tool" ? part.status : part.kind)),
+      [
+        "done",
+        "reasoning",
+        "code-group",
+        "error",
+        "done",
+        "done",
+        "done",
+        "message",
+        "done",
+        "error",
+        "running",
+      ],
+    );
+  });
+
+  it("retains failed tool payloads as separate steps", () => {
     for (const output of [
       "[plan-upgrade-required] feature=codeExecution\nUpgrade required",
       {
@@ -45,7 +121,7 @@ describe("buildRunView", () => {
       assert.equal(part.status, "error");
       if (typeof output === "string") assert.equal(part.result, output);
       else assert.deepEqual(JSON.parse(part.result!), output);
-      assert.equal(runTurnActivity(turn).needsAttention, true);
+      assert.deepEqual(groupCodeSteps(turn.parts), [part]);
     }
   });
 

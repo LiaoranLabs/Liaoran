@@ -6,19 +6,22 @@ import {
   ChevronDown,
   ChevronRight,
   CircleDashed,
+  Code2,
   Repeat2,
 } from "lucide-react-native";
 import {
-  isRunProcessPart,
-  runTurnActivity,
+  groupCodeSteps,
   type PlanItem,
+  type RunCodeGroup,
   type RunPart,
   type RunTurn,
 } from "@liaoran/shared/agent/run-view";
-import { Fragment, memo, useState } from "react";
+import { codeGroupDisplay } from "@liaoran/shared/agent/tool-display";
+import { memo, useState } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { useI18n } from "../lib/i18n";
 import { AgentToolRow } from "./agent-tool-row";
+import { TechnicalDetails } from "./agent-tool-details";
 import { MarkdownViewer } from "./markdown-viewer";
 import { Icon as UiIcon } from "./ui/icon";
 import { LiaoranIcon } from "./logo-mark";
@@ -246,8 +249,77 @@ const RecurringTriggerRow = memo(function RecurringTriggerRow({
   );
 });
 
-function RunPartRow({ part }: { part: RunPart }) {
+function CodeGroupRow({ group }: { group: RunCodeGroup }) {
+  const { t, locale } = useI18n();
+  const [expanded, setExpanded] = useState(false);
+  const { title, stages } = codeGroupDisplay(group, locale);
+  return (
+    <View className="mt-1 min-w-0">
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded }}
+        onPress={() => setExpanded((value) => !value)}
+        className="min-h-11 flex-row items-center gap-2 py-1 active:opacity-80"
+      >
+        <UiIcon as={Code2} size={16} className="text-muted-foreground" />
+        <Text
+          className="min-w-0 flex-1 text-[13px] font-medium text-foreground"
+          numberOfLines={expanded ? undefined : 2}
+        >
+          {title}
+        </Text>
+        <View className="rounded-md bg-muted px-1.5 py-0.5">
+          <Text className="text-[11px] text-muted-foreground">
+            {t("terminal.tool.codeSteps").replace(
+              "{count}",
+              String(group.parts.length),
+            )}
+          </Text>
+        </View>
+        <UiIcon
+          as={expanded ? ChevronDown : ChevronRight}
+          size={15}
+          className="text-muted-foreground"
+        />
+      </Pressable>
+      {expanded && (
+        <View className="ml-2 border-l border-border pl-2">
+          {stages.map((stage) => (
+            <View
+              key={stage.range}
+              className="flex-row items-baseline gap-2 py-1"
+            >
+              <Text className="min-w-7 text-right text-xs tabular-nums text-muted-foreground">
+                {stage.range}
+              </Text>
+              <Text className="min-w-0 flex-1 text-[13px] leading-5 text-foreground">
+                {stage.title}
+                {!!stage.subject && (
+                  <Text className="text-xs text-muted-foreground">
+                    {"  "}
+                    {stage.subject}
+                  </Text>
+                )}
+              </Text>
+            </View>
+          ))}
+          <TechnicalDetails>
+            {() =>
+              group.parts.map(({ key, ...part }, index) => (
+                <AgentToolRow key={key} {...part} stepNumber={index + 1} />
+              ))
+            }
+          </TechnicalDetails>
+        </View>
+      )}
+    </View>
+  );
+}
+
+function RunPartRow({ part }: { part: RunPart | RunCodeGroup }) {
   switch (part.kind) {
+    case "code-group":
+      return <CodeGroupRow group={part} />;
     case "recurring-trigger":
       return (
         <RecurringTriggerRow scheduledAt={part.scheduledAt} text={part.text} />
@@ -275,57 +347,33 @@ function RunPartRow({ part }: { part: RunPart }) {
   }
 }
 
-export function RunTurnRow({
-  turn,
-  active,
+export function RunFeed({
+  turns,
+  working,
 }: {
-  turn: RunTurn;
-  active: boolean;
+  turns: RunTurn[];
+  working: boolean;
 }) {
   const { t } = useI18n();
-  const [open, setOpen] = useState<boolean | null>(null);
-  const activity = runTurnActivity(turn);
-  const expanded = open ?? (active || activity.needsAttention);
-  if (turn.parts.length === 0) return null;
-
   return (
-    <View className="mb-5">
-      {turn.parts.map((part) => (
-        <Fragment key={part.key}>
-          {part.key === activity.firstKey && (
-            <Pressable
-              onPress={() => setOpen(!expanded)}
-              accessibilityRole="button"
-              accessibilityState={{ expanded }}
-              className="mt-3 min-h-11 flex-row items-center gap-2 rounded-md px-1 active:bg-muted"
-            >
-              {active ? (
-                <ActivityIndicator size="small" />
-              ) : (
-                <UiIcon
-                  as={expanded ? ChevronDown : ChevronRight}
-                  className="text-muted-foreground"
-                  size={14}
-                />
-              )}
-              <Text className="text-xs text-muted-foreground">
-                {t(active ? "terminal.working" : "terminal.activity")}
-              </Text>
-              <View className="rounded bg-muted px-1.5 py-0.5">
-                <Text className="text-xs text-muted-foreground">
-                  {activity.count}
-                </Text>
-              </View>
-              {activity.needsAttention && (
-                <Text className="text-xs text-danger-foreground">
-                  {t("terminal.needsAttention")}
-                </Text>
-              )}
-            </Pressable>
-          )}
-          {(!isRunProcessPart(part) || expanded) && <RunPartRow part={part} />}
-        </Fragment>
-      ))}
-    </View>
+    <>
+      {turns.map((turn) =>
+        turn.parts.length > 0 ? (
+          <View key={turn.key} className="mb-5">
+            {groupCodeSteps(turn.parts).map((part) => (
+              <RunPartRow key={part.key} part={part} />
+            ))}
+          </View>
+        ) : null,
+      )}
+      {working && (
+        <View className="px-4 py-2 flex-row items-center gap-2">
+          <ActivityIndicator size="small" />
+          <Text className="text-muted-foreground text-xs">
+            {t("terminal.working")}
+          </Text>
+        </View>
+      )}
+    </>
   );
 }

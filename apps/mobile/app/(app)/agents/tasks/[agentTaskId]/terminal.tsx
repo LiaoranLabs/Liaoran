@@ -49,7 +49,7 @@ import { tokens } from "../../../../../src/auth/tokens";
 import { multilineInputStyle } from "../../../../../src/styles/text-metrics";
 import {
   LivePlan,
-  RunTurnRow,
+  RunFeed,
 } from "../../../../../src/components/agent-terminal-feed";
 import { Icon as UiIcon } from "../../../../../src/components/ui/icon";
 import { useI18n } from "../../../../../src/lib/i18n";
@@ -322,29 +322,15 @@ function AgentTerminal({
               </View>
             ) : null}
             <LivePlan items={runView.plan} />
-            {!hasActivity
-              ? !creditBlocked && (
-                  <TerminalEmptyState isStreaming={isStreaming} />
-                )
-              : runView.turns.map((turn, index) => (
-                  <RunTurnRow
-                    key={turn.key}
-                    turn={turn}
-                    active={
-                      index === runView.turns.length - 1 &&
-                      (isStreaming || row?.status === "running")
-                    }
-                  />
-                ))}
-            {creditBlocked && <AiCreditBlock />}
-            {isStreaming && hasActivity && (
-              <View className="px-4 py-2 flex-row items-center gap-2">
-                <ActivityIndicator size="small" />
-                <Text className="text-muted-foreground text-xs">
-                  {t("terminal.working")}
-                </Text>
-              </View>
+            {hasActivity ? (
+              <RunFeed
+                turns={runView.turns}
+                working={isStreaming || row?.status === "running"}
+              />
+            ) : (
+              !creditBlocked && <TerminalEmptyState isStreaming={isStreaming} />
             )}
+            {creditBlocked && <AiCreditBlock />}
           </View>
         </ScrollView>
 

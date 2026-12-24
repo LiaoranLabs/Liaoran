@@ -22,6 +22,7 @@ import {
 } from "lucide-react-native";
 import {
   buildToolDisplay,
+  toolDetailState,
   toolTargetLabel,
   type ToolKind,
   type ToolDisplay,
@@ -108,27 +109,22 @@ export const AgentToolRow = memo(function AgentToolRow({
   args,
   result,
   status,
+  stepNumber,
 }: Pick<
   Extract<RunPart, { kind: "tool" }>,
   "toolName" | "args" | "result" | "status"
->) {
-  const { t } = useI18n();
+> & { stepNumber?: number }) {
+  const { t, locale } = useI18n();
   const display = useMemo(
-    () => buildToolDisplay({ toolName, args, result, status }),
-    [toolName, args, result, status],
+    () => buildToolDisplay({ toolName, args, result, status }, locale),
+    [toolName, args, result, status, locale],
   );
   const [open, setOpen] = useState<boolean | null>(null);
-  const failed = display.status === "error";
-  const expanded = open ?? failed;
-  const hasDetail = display.details.length > 0 || Boolean(display.error);
+  const { expanded, hasDetail, summary, target, inlineError, detailError } =
+    toolDetailState(toolName, display, open);
   return (
-    <View className="mt-2 min-w-0">
+    <View className="mt-1 min-w-0">
       <View className="flex-row items-center gap-2">
-        <Icon
-          as={ICONS[display.kind]}
-          size={16}
-          className="text-muted-foreground"
-        />
         <Pressable
           accessibilityRole="button"
           accessibilityState={{
@@ -137,31 +133,52 @@ export const AgentToolRow = memo(function AgentToolRow({
           }}
           disabled={!hasDetail}
           onPress={() => setOpen(!expanded)}
-          className="min-h-11 min-w-0 flex-1 justify-center py-1 active:opacity-80"
+          className="min-h-11 min-w-0 flex-1 flex-row items-center gap-2 py-1 active:opacity-80"
         >
-          <View className="flex-row items-center gap-2">
-            <Text
-              className="min-w-0 flex-1 text-[13px] font-medium text-foreground"
-              numberOfLines={1}
-            >
-              {t(display.titleKey)}
+          {stepNumber ? (
+            <Text className="min-w-4 text-center text-xs tabular-nums text-muted-foreground">
+              {stepNumber}
             </Text>
-            <ToolBadge badge={display.badge} />
+          ) : (
+            <Icon
+              as={ICONS[display.kind]}
+              size={16}
+              className="text-muted-foreground"
+            />
+          )}
+          <View className="min-w-0 flex-1">
+            <View className="flex-row items-center gap-2">
+              <Text
+                className="min-w-0 flex-1 text-[13px] font-medium text-foreground"
+                numberOfLines={expanded ? undefined : 2}
+              >
+                {display.title}
+              </Text>
+              <ToolBadge badge={display.badge} />
+            </View>
+            {Boolean(summary) && (
+              <Text
+                numberOfLines={toolName === "browser" ? 2 : 1}
+                className="mt-0.5 text-xs text-muted-foreground"
+              >
+                {summary}
+              </Text>
+            )}
           </View>
-          {Boolean(display.summary) && (
-            <Text
-              numberOfLines={1}
-              className="mt-0.5 text-xs text-muted-foreground"
-            >
-              {display.summary}
-            </Text>
+          <ToolState status={display.status} />
+          {hasDetail && (
+            <Icon
+              as={ChevronRight}
+              size={15}
+              className="text-muted-foreground"
+              style={{ transform: [{ rotate: expanded ? "90deg" : "0deg" }] }}
+            />
           )}
         </Pressable>
-        <ToolState status={display.status} />
-        {display.target && (
+        {target && (
           <ToolLink
-            target={display.target}
-            label={t(toolTargetLabel(display.target))}
+            target={target}
+            label={t(toolTargetLabel(target))}
             className="min-h-11 min-w-11 items-center justify-center"
           >
             <Icon
@@ -171,26 +188,10 @@ export const AgentToolRow = memo(function AgentToolRow({
             />
           </ToolLink>
         )}
-        {hasDetail && (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t(display.titleKey)}
-            accessibilityState={{ expanded }}
-            onPress={() => setOpen(!expanded)}
-            className="min-h-11 min-w-11 items-center justify-center"
-          >
-            <Icon
-              as={ChevronRight}
-              size={15}
-              className="text-muted-foreground"
-              style={{ transform: [{ rotate: expanded ? "90deg" : "0deg" }] }}
-            />
-          </Pressable>
-        )}
       </View>
-      {!expanded && display.error && (
-        <Text numberOfLines={1} className="ml-6 text-xs text-danger-foreground">
-          {display.error.split("\n", 1)[0]}
+      {inlineError && (
+        <Text numberOfLines={2} className="ml-6 text-xs text-danger-foreground">
+          {inlineError}
         </Text>
       )}
       {display.planGate && (
@@ -198,9 +199,9 @@ export const AgentToolRow = memo(function AgentToolRow({
           <PlanGate feature={display.planGate} />
         </View>
       )}
-      {expanded && hasDetail && (
+      {expanded && (
         <View className="ml-6 mt-1 min-w-0 gap-2 border-l border-border pl-3">
-          {display.error && <ToolText text={display.error} danger />}
+          {detailError && <ToolText text={detailError} danger />}
           <ToolDetails details={display.details} />
         </View>
       )}

@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router";
-import { ExternalLink, FileText } from "lucide-react";
+import { ChevronRight, ExternalLink, FileText } from "lucide-react";
 import {
   TOOL_PREVIEW_ITEMS,
   TOOL_PREVIEW_LINES,
@@ -11,6 +11,10 @@ import type {
   ToolDetail,
   ToolTarget,
 } from "@liaoran/shared/agent/tool-display";
+import {
+  browserOutputText,
+  type BrowserDetail,
+} from "@liaoran/shared/agent/browser-display";
 import type { TranslationKey } from "@liaoran/shared/locales";
 import { looksLikeMarkdown } from "@liaoran/shared/agent/markdown";
 import { MarkdownViewer } from "@/components/ui/markdown-viewer";
@@ -98,17 +102,23 @@ function More({
 export function ToolText({
   text,
   code = false,
+  plain = false,
   label,
   danger = false,
 }: {
   text: string;
   code?: boolean;
+  plain?: boolean;
   label?: TranslationKey;
   danger?: boolean;
 }) {
   const { t } = useI18n();
-  const [limit, setLimit] = useState(TOOL_PREVIEW_LINES);
-  const preview = useMemo(() => toolTextPreview(text, limit), [text, limit]);
+  const step = plain ? 5 : TOOL_PREVIEW_LINES;
+  const [limit, setLimit] = useState(step);
+  const preview = useMemo(
+    () => toolTextPreview(text, limit, plain ? 64 : 400),
+    [text, limit, plain],
+  );
   const color = danger ? "text-danger-foreground" : "text-foreground";
   return (
     <div className="min-w-0 overflow-hidden rounded-lg border border-border bg-muted/20">
@@ -125,7 +135,7 @@ export function ToolText({
         </pre>
       ) : (
         <div className={`p-3 ${color}`}>
-          {looksLikeMarkdown(preview.text) ? (
+          {!plain && looksLikeMarkdown(preview.text) ? (
             <MarkdownViewer content={preview.text} compact />
           ) : (
             <p className="whitespace-pre-wrap break-words text-sm leading-6">
@@ -134,7 +144,12 @@ export function ToolText({
           )}
         </div>
       )}
-      <More more={preview.hasMore} limit={limit} onChange={setLimit} />
+      <More
+        more={preview.hasMore}
+        limit={limit}
+        onChange={setLimit}
+        step={step}
+      />
     </div>
   );
 }
@@ -372,12 +387,99 @@ function CommandDetail({
   );
 }
 
+export function TechnicalDetails({ children }: { children: () => ReactNode }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="space-y-2">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+        className="flex items-center gap-1 py-1 text-xs text-muted-foreground hover:text-foreground"
+      >
+        <ChevronRight className={`size-3.5 ${open ? "rotate-90" : ""}`} />
+        {t("terminal.tool.technical")}
+      </button>
+      {open && children()}
+    </div>
+  );
+}
+
+function BrowserTechnical({ code, result }: BrowserDetail["technical"]) {
+  if (!code && !result) return null;
+  return (
+    <TechnicalDetails>
+      {() => (
+        <>
+          {code && (
+            <ToolText code label="terminal.tool.browserScript" text={code} />
+          )}
+          {result && (
+            <ToolText
+              code
+              label="terminal.tool.browserResponse"
+              text={browserOutputText(result)}
+            />
+          )}
+        </>
+      )}
+    </TechnicalDetails>
+  );
+}
+
+function BrowserResult({ detail }: { detail: BrowserDetail }) {
+  const { t } = useI18n();
+  const { page, text, items, screenshot, technical } = detail;
+  return (
+    <div className="min-w-0 space-y-2">
+      {page && (
+        <div className="min-w-0 text-sm">
+          {page.target ? (
+            <ToolLink
+              target={page.target}
+              className="inline-flex max-w-full items-center gap-1.5 text-primary hover:underline"
+            >
+              <span className="min-w-0 wrap-anywhere font-medium">
+                {page.label}
+              </span>
+              <ExternalLink className="size-3 shrink-0" />
+            </ToolLink>
+          ) : (
+            <p className="wrap-anywhere font-medium">{page.label}</p>
+          )}
+          {page.detail && (
+            <p className="mt-0.5 wrap-anywhere text-xs text-muted-foreground">
+              {page.detail}
+            </p>
+          )}
+        </div>
+      )}
+      {screenshot && (
+        <img
+          src={screenshot}
+          alt={t("terminal.tool.screenshot")}
+          className="max-h-96 max-w-full rounded-md border border-border object-contain"
+        />
+      )}
+      {detail.note && (
+        <p className="text-xs text-muted-foreground">{detail.note}</p>
+      )}
+      {text && <ToolText plain text={text} label="terminal.tool.pageText" />}
+      {items.length > 0 && <ItemDetail detail={{ kind: "items", items }} />}
+      <BrowserTechnical {...technical} />
+    </div>
+  );
+}
+
 export function ToolDetails({ details }: { details: ToolDetail[] }) {
   return (
     <div className="space-y-2">
       {details.map((detail) => {
         const key = `${detail.kind}:${"label" in detail ? detail.label : ""}`;
         switch (detail.kind) {
+          case "browser":
+            return <BrowserResult key={key} detail={detail} />;
           case "gtd":
             return <div key={key}>{renderGtdToolResult(detail.result)}</div>;
           case "file":
