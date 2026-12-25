@@ -3,12 +3,15 @@ import * as chrono from "chrono-node";
 import { formatLocalDate, formatLocalTime } from "../util/date.ts";
 
 const HAN_RE = /\p{Script=Han}/u;
+const defaultParsers = { en: chrono.casual, zh: chrono.zh.casual };
 
-export function parseChronoDates(input: string, reference: Date) {
+export function parseChronoDates(
+  input: string,
+  reference: Date,
+  { en, zh } = defaultParsers,
+) {
   const options = { forwardDate: true };
-  const [primary, fallback] = HAN_RE.test(input)
-    ? [chrono.zh, chrono]
-    : [chrono, chrono.zh];
+  const [primary, fallback] = HAN_RE.test(input) ? [zh, en] : [en, zh];
   const results = primary.parse(input, reference, options);
   return results.length > 0
     ? results

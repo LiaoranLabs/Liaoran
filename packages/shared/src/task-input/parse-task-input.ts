@@ -1,3 +1,4 @@
+import { casual, zh, type ParsingResult, type Refiner } from "chrono-node";
 import type { LabelKind, TaskPriority } from "../schemas/index";
 import {
   endOfDay,
@@ -334,8 +335,66 @@ function findProjectFuzzy(
 const DATE_LEAD_WORDS = "by|due|on|at";
 const DATE_LEAD_RE = new RegExp(`(\\s+|^)(${DATE_LEAD_WORDS})\\s+$`, "i");
 const DATE_PREFIX_RE = new RegExp(`^(?:${DATE_LEAD_WORDS}|from)\\s+`, "i");
+const ZH_CALENDAR_RE =
+  /[年月日天周週]|星期|[礼禮]拜|[今明昨前后後聽尋琴][早朝晚]/;
+const ZH_DAY_MARKERS = new Set(["日", "号", "號"]);
+const PROJECT_PLACEHOLDER = "\uFFFC";
 
-type ParsedDate = ReturnType<typeof parseChronoDates>[number];
+function trimDateMatch(result: ParsingResult) {
+  const text = result.text.replace(/^[\s,，]+|[\s,，]+$/g, "");
+  result.index += result.text.indexOf(text);
+  result.text = text;
+}
+
+const taskParsers = { en: casual.clone(), zh: zh.casual.clone() };
+taskParsers.zh.refiners.unshift({
+  refine(context, results) {
+    for (const result of results) {
+      if (!result.start.isOnlyDate()) continue;
+      trimDateMatch(result);
+      const next = context.text.charAt(result.index + result.text.length);
+      if (
+        ZH_DAY_MARKERS.has(next) &&
+        result.start.isCertain("day") &&
+        result.text.includes("月") &&
+        !ZH_DAY_MARKERS.has(result.text.slice(-1))
+      ) {
+        result.text += next;
+      }
+    }
+    return results.sort((a, b) => a.index - b.index);
+  },
+});
+
+const selectTaskDates: Refiner = {
+  refine(context, results) {
+    for (const result of results) trimDateMatch(result);
+    const dates = results.filter(
+      ({ text, index }) => text && context.text.startsWith(text, index),
+    );
+    if (dates.length < 2) return dates;
+    const calendarDates = dates.filter(({ text, start }) =>
+      CJK_ONLY.test(text) ? ZH_CALENDAR_RE.test(text) : !start.isOnlyTime(),
+    );
+    if (calendarDates.length) return calendarDates;
+    return [dates.find(({ start }) => start.isCertain("hour")) ?? dates[0]];
+  },
+};
+taskParsers.en.refiners.push(selectTaskDates);
+taskParsers.zh.refiners.push(selectTaskDates);
+
+function parseTaskDates(input: string, refDate: Date) {
+  const boundary = HAN_RE.test(input.charAt(0)) ? " " : "";
+  const dates = parseChronoDates(boundary + input, refDate, taskParsers);
+  return dates.map(({ index, text, start, end }) => ({
+    index: index - boundary.length,
+    text,
+    start,
+    end,
+  }));
+}
+
+type ParsedDate = ReturnType<typeof parseTaskDates>[number];
 
 function findDate(
   input: string,
@@ -398,12 +457,15 @@ function replaceSpans(
   input: string,
   spans: { start: number; end: number; replacement?: string }[],
 ): string {
-  const sorted = [...spans].sort((a, b) => b.start - a.start);
-  let out = input;
-  for (const s of sorted) {
-    out = `${out.slice(0, s.start)}${s.replacement ?? ""}${out.slice(s.end)}`;
+  const sorted = [...spans].sort((a, b) => a.start - b.start || b.end - a.end);
+  let out = "";
+  let cursor = 0;
+  for (const { start, end, replacement = "" } of sorted) {
+    if (start < cursor || start >= end) continue;
+    out += input.slice(cursor, start) + replacement;
+    cursor = end;
   }
-  return out.replace(/\s+/g, " ").trim();
+  return (out + input.slice(cursor)).replace(/\s+/g, " ").trim();
 }
 
 export interface ParseTaskInputOptions {
@@ -445,12 +507,12 @@ export function parseTaskInput(
     if (fuzzy) matches.push(fuzzy);
   }
 
-  const inputForDate = matches.reduce(
-    (text, { token }) =>
-      `${text.slice(0, token.start)}${" ".repeat(token.end - token.start)}${text.slice(token.end)}`,
-    input,
-  );
-  const dates = parseChronoDates(inputForDate, refDate);
+  const inputForDate = matches.reduce((text, { token }) => {
+    const { start, end, kind } = token;
+    const mask = kind === "project" ? PROJECT_PLACEHOLDER : " ";
+    return text.slice(0, start) + mask.repeat(end - start) + text.slice(end);
+  }, input);
+  const dates = parseTaskDates(inputForDate, refDate);
   const date = findDate(inputForDate, refDate, dates);
   if (date) matches.push(date);
 

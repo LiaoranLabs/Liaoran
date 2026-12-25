@@ -187,6 +187,142 @@ describe("parseTaskInput — English recurrence", () => {
   });
 });
 
+describe("parseTaskInput — Chinese calendar dates", () => {
+  const refDate = new Date("2026-12-25T11:30:00");
+
+  for (const input of [
+    "1月7号去新加坡",
+    "1月7号日本出差",
+    "1月7号下午去新加坡",
+    "1月7号 晚上去新加坡",
+    "1月7号立即去新加坡",
+    "1月7号上午出发，下午去新加坡",
+    "下午去新加坡，1月7号回来",
+    "1月7号去新加坡，下午3点入住",
+    "1月7号去新加坡，15:30入住",
+  ]) {
+    it(`resolves only the written date in '${input}'`, () => {
+      const out = parseTaskInput(input, { refDate });
+      expect(out.title).toBe(input.replace("1月7号", "2027-01-07"));
+      expect(out.tokens.map((token) => token.text)).toEqual(["1月7号"]);
+      expectLocalDate(out.dueDate, {
+        year: 2027,
+        month: 1,
+        day: 7,
+        hour: 23,
+        minute: 59,
+      });
+    });
+  }
+
+  it("keeps an explicit time attached to the requested date", () => {
+    const out = parseTaskInput("1月7号下午3点去新加坡", { refDate });
+    expect(out.title).toBe("2027-01-07 15:00去新加坡");
+    expectLocalDate(out.dueDate, { year: 2027, month: 1, day: 7, hour: 15 });
+  });
+
+  it("keeps a clock after a comma attached to its date", () => {
+    const out = parseTaskInput("1月7号，15:30去新加坡", { refDate });
+    expect(out.title).toBe("2027-01-07 15:30去新加坡");
+    expect(out.tokens[0].text).toBe("1月7号，15:30");
+    expectLocalDate(out.dueDate, {
+      year: 2027,
+      month: 1,
+      day: 7,
+      hour: 15,
+      minute: 30,
+    });
+  });
+
+  it("still schedules a clock time when no date is given", () => {
+    const out = parseTaskInput("下午3点去新加坡", { refDate });
+    expect(out.title).toBe("2026-12-25 15:00去新加坡");
+    expectLocalDate(out.dueDate, { year: 2026, month: 12, day: 25, hour: 15 });
+  });
+
+  it("does not insert two inferred dates for two standalone times", () => {
+    const out = parseTaskInput("上午出发，下午3点入住", { refDate });
+    expect(out.title).toBe("上午出发，2026-12-25 15:00入住");
+    expectLocalDate(out.dueDate, { year: 2026, month: 12, day: 25, hour: 15 });
+  });
+
+  it("does not fall back to today for a past date with a time of day", () => {
+    const out = parseTaskInput("2026年1月7号下午去新加坡", { refDate });
+    expect(out.title).toBe("2026-01-07下午去新加坡");
+    expect(out.dueDate).toBeNull();
+  });
+
+  it("keeps today when it is explicitly mentioned alongside a future date", () => {
+    const out = parseTaskInput("1月7号去新加坡，今天订票", { refDate });
+    expect(out.title).toBe("2027-01-07去新加坡，2026-12-25订票");
+  });
+
+  it("keeps both dates in a range with traditional suffixes", () => {
+    const out = parseTaskInput("一月七號至一月九號去新加坡", { refDate });
+    expect(out.title).toBe("2027-01-07 – 2027-01-09去新加坡");
+    expect(out.tokens[0].text).toBe("一月七號至一月九號");
+  });
+
+  for (const [phrase, expected] of [
+    ["十二月二十六号", "2026-12-26"],
+    ["一月二十一號", "2027-01-21"],
+    ["一月廿一号", "2027-01-21"],
+  ]) {
+    it(`preserves the full date and clock in '${phrase}下午三點'`, () => {
+      const date = `${phrase}下午三點`;
+      const out = parseTaskInput(`${date}去新加坡`, { refDate });
+      expect(out.title).toBe(`${expected} 15:00去新加坡`);
+      expect(out.tokens[0].text).toBe(date);
+      expect(out.tokens[0].start).toBe(0);
+      expect(out.tokens[0].end).toBe(date.length);
+    });
+  }
+
+  for (const [first, second] of [
+    ["1月7号", "1月9号下午3点"],
+    ["1月7號", "1月9號下午3點"],
+    ["1月7号", "1月9號下午三点"],
+  ]) {
+    it(`keeps '${second}' together after '${first}'`, () => {
+      const input = `${first}，${second}去新加坡`;
+      const out = parseTaskInput(input, { refDate });
+      expect(out.title).toBe("2027-01-07，2027-01-09 15:00去新加坡");
+      expect(out.tokens.map((token) => token.text)).toEqual([second]);
+      expect(input.slice(out.tokens[0].start, out.tokens[0].end)).toBe(second);
+      expectLocalDate(out.dueDate, { year: 2027, month: 1, day: 9, hour: 15 });
+    });
+  }
+
+  it("preserves project names and punctuation between distinct dates", () => {
+    const out = parseTaskInput("1月7号去新加坡，1月9号回来", {
+      refDate,
+      knownProjects: ["新加坡"],
+    });
+    expect(out.title).toBe("2027-01-07去新加坡，2027-01-09回来");
+    expect(out.projectName).toBe("新加坡");
+  });
+
+  it("does not merge a date and a time across a project name", () => {
+    const out = parseTaskInput("1月7号 新加坡 下午3点入住", {
+      refDate,
+      knownProjects: ["新加坡"],
+    });
+    expect(out.title).toBe("2027-01-07 新加坡 下午3点入住");
+    expect(out.projectName).toBe("新加坡");
+  });
+
+  it("keeps a clock separated from a date by removable metadata", () => {
+    const out = parseTaskInput("1月7号 #旅行 @出发 p2 下午3点去新加坡", {
+      refDate,
+    });
+    expect(out.title).toBe("2027-01-07 15:00去新加坡");
+    expectLocalDate(out.dueDate, { year: 2027, month: 1, day: 7, hour: 15 });
+    expect(out.labelNames).toEqual(["旅行"]);
+    expect(out.contextNames).toEqual(["出发"]);
+    expect(out.priority).toBe("high");
+  });
+});
+
 describe("parseTaskInput — Chinese", () => {
   it("parses Chinese dates via chrono.zh", () => {
     const out = summary("给妈妈打电话 明天下午三点");
