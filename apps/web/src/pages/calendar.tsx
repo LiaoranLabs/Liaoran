@@ -37,7 +37,7 @@ import {
   DND_PROVIDER_PLUGINS,
   DROP_TARGET_HIGHLIGHT,
 } from "@/components/projects/dnd";
-import { SortableTaskItem } from "@/components/sortable-task-item";
+import { SortableTaskList } from "@/components/sortable-task-item";
 import { Button } from "@/components/ui/button";
 import { InlineCalendar } from "@/components/ui/inline-calendar";
 import {
@@ -419,8 +419,8 @@ function formatDayHeader(
 interface DayDropZoneProps {
   iso: string;
   group: string;
-  count: number;
-  children: React.ReactNode;
+  tasks: Task[];
+  children?: React.ReactNode;
 
   heading: string;
 
@@ -446,7 +446,7 @@ function dayHeadingColor(
 function DayDropZone({
   iso,
   group,
-  count,
+  tasks,
   children,
   heading,
   subHeading,
@@ -474,6 +474,7 @@ function DayDropZone({
     [dropRef, registerRef, iso],
   );
 
+  const count = tasks.length;
   const countLabel =
     count === 1
       ? t("calendar.dayCount.one")
@@ -525,6 +526,7 @@ function DayDropZone({
           !dropDisabled && !hasTasks && "min-h-10",
         )}
       >
+        <SortableTaskList tasks={tasks} group={group} estimateSize={49} />
         {children}
       </div>
     </section>
@@ -1182,43 +1184,26 @@ export default function CalendarPage() {
                 <DayDropZone
                   iso="overdue"
                   group={OVERDUE_GROUP}
-                  count={agenda.overdue.length}
+                  tasks={
+                    dayPreview?.iso === "overdue"
+                      ? dayPreview.tasks
+                      : agenda.overdue
+                  }
                   heading={t("calendar.section.overdue")}
                   subHeading={t("calendar.section.overdue.body")}
                   isHovered={hoveredIso === "overdue"}
-                >
-                  {(dayPreview?.iso === "overdue"
-                    ? dayPreview.tasks
-                    : agenda.overdue
-                  ).map((task, i) => (
-                    <SortableTaskItem
-                      key={task.id}
-                      task={task}
-                      index={i}
-                      group={OVERDUE_GROUP}
-                    />
-                  ))}
-                </DayDropZone>
+                />
               )}
 
               {agenda.someday.length > 0 && (
                 <DayDropZone
                   iso="someday"
                   group={SOMEDAY_GROUP}
-                  count={agenda.someday.length}
+                  tasks={agenda.someday}
                   heading={t("calendar.section.someday")}
                   subHeading={t("calendar.section.someday.body")}
                   dropDisabled
-                >
-                  {agenda.someday.map((task, i) => (
-                    <SortableTaskItem
-                      key={task.id}
-                      task={task}
-                      index={i}
-                      group={SOMEDAY_GROUP}
-                    />
-                  ))}
-                </DayDropZone>
+                />
               )}
 
               {agenda.days.map((bucket) => {
@@ -1249,21 +1234,13 @@ export default function CalendarPage() {
                     key={bucket.iso}
                     iso={bucket.iso}
                     group={group}
-                    count={dayTasks.length}
+                    tasks={dayTasks}
                     heading={heading}
                     subHeading={subHeading}
                     isToday={isToday}
                     isHovered={hoveredIso === bucket.iso}
                     registerRef={registerDayRef}
                   >
-                    {dayTasks.map((task, i) => (
-                      <SortableTaskItem
-                        key={task.id}
-                        task={task}
-                        index={i}
-                        group={group}
-                      />
-                    ))}
                     <QuickAddRow
                       iso={bucket.iso}
                       placeholder={t("calendar.quickAdd.placeholder")}

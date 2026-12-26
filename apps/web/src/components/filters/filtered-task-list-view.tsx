@@ -19,7 +19,7 @@ import {
   DND_PROVIDER_PLUGINS,
   DROP_TARGET_HIGHLIGHT,
 } from "@/components/projects/dnd";
-import { SortableTaskItem } from "@/components/sortable-task-item";
+import { SortableTaskList } from "@/components/sortable-task-item";
 import { TaskSortMenu } from "@/components/task-sort-menu";
 import { useUpdateTask } from "@/hooks/use-tasks";
 import { useI18n } from "@/lib/i18n";
@@ -339,16 +339,12 @@ export function FilteredTaskListBody({
                 group={OVERDUE_GROUP}
                 highlighted={groupedDnd.hoveredGroup === OVERDUE_GROUP}
               >
-                {overdueSorted.map((task, i) => (
-                  <SortableTaskItem
-                    key={task.id}
-                    task={task}
-                    index={i}
-                    group={OVERDUE_GROUP}
-                    surface={taskSurface}
-                    dragDisabled={sortActive}
-                  />
-                ))}
+                <SortableTaskList
+                  tasks={overdueSorted}
+                  group={OVERDUE_GROUP}
+                  surface={taskSurface}
+                  dragDisabled={sortActive}
+                />
               </TaskGroupDropZone>
             </section>
           )}
@@ -363,16 +359,12 @@ export function FilteredTaskListBody({
               group={TODAY_GROUP}
               highlighted={groupedDnd.hoveredGroup === TODAY_GROUP}
             >
-              {todaySorted.map((task, i) => (
-                <SortableTaskItem
-                  key={task.id}
-                  task={task}
-                  index={i}
-                  group={TODAY_GROUP}
-                  surface={taskSurface}
-                  dragDisabled={sortActive}
-                />
-              ))}
+              <SortableTaskList
+                tasks={todaySorted}
+                group={TODAY_GROUP}
+                surface={taskSurface}
+                dragDisabled={sortActive}
+              />
             </TaskGroupDropZone>
           </section>
         </div>
@@ -387,16 +379,12 @@ export function FilteredTaskListBody({
       onDragEnd={flatDnd.handleDragEnd}
     >
       <div className="task-sheet">
-        {sorted.map((task, i) => (
-          <SortableTaskItem
-            key={task.id}
-            task={task}
-            index={i}
-            group="list-flat"
-            surface={taskSurface}
-            dragDisabled={sortActive}
-          />
-        ))}
+        <SortableTaskList
+          tasks={sorted}
+          group="list-flat"
+          surface={taskSurface}
+          dragDisabled={sortActive}
+        />
       </div>
     </DragDropProvider>
   );

@@ -534,7 +534,7 @@ export function TaskItem({
   const run = activeAgentTaskIds?.get(task.id);
   const runIndicator = run ? listAgentRunPill(run.status) : null;
   const openTaskDetail = useUiStore((s) => s.openTaskDetail);
-  const taskListFocusTaskId = useUiStore((s) => s.taskListFocusTaskId);
+  const focusRequested = useUiStore((s) => s.taskListFocusTaskId === task.id);
   const consumeTaskListFocus = useUiStore((s) => s.consumeTaskListFocus);
   const status = task.status as TaskStatus;
   const isDone = status === "done";
@@ -544,11 +544,9 @@ export function TaskItem({
   const attentionMarker = taskAttentionMarker(task, new Date());
 
   useEffect(() => {
-    if (taskListFocusTaskId !== task.id) return;
-    if (!consumeTaskListFocus(task.id)) return;
+    if (!focusRequested || !consumeTaskListFocus(task.id)) return;
     rowRef.current?.focus({ preventScroll: true });
-    rowRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [consumeTaskListFocus, task.id, taskListFocusTaskId]);
+  }, [consumeTaskListFocus, focusRequested, task.id]);
 
   function handleKeyDown(e: React.KeyboardEvent) {
     if (surface === "to-review" && task.agentLastRunId && e.key === "Enter") {

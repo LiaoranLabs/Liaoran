@@ -87,11 +87,13 @@ function compareDescTime(
   );
 }
 
+const titleCollator = new Intl.Collator(undefined, {
+  numeric: true,
+  sensitivity: "base",
+});
+
 function compareTitle(a: TaskSortFields, b: TaskSortFields): number {
-  return a.title.localeCompare(b.title, undefined, {
-    numeric: true,
-    sensitivity: "base",
-  });
+  return titleCollator.compare(a.title, b.title);
 }
 
 function compareByKey(

@@ -6,16 +6,14 @@ import {
   RUN_INDICATOR_TONE_CLASSES,
   RunIndicatorIcon,
 } from "@/components/agent/run-indicator";
-import { contextNamesFromLabels } from "@liaoran/shared/util/label-kind";
 import {
-  KeyboardSensor,
-  PointerActivationConstraints,
-  PointerSensor,
-} from "@dnd-kit/dom";
+  contextNamesFromLabels,
+  filterLabelsByKind,
+} from "@liaoran/shared/util/label-kind";
 import { useSortable } from "@dnd-kit/react/sortable";
 import { Hourglass, AtSign, Calendar, RotateCw, Tag } from "lucide-react";
+import { memo } from "react";
 import { useActiveAgentTaskIds, useAgents } from "@/hooks/use-agents";
-import { useTaskLabels } from "@/hooks/use-labels";
 import { useTaskFieldAnimation } from "@/hooks/use-task-field-animation";
 import { useUpdateTask } from "@/hooks/use-tasks";
 import { useI18n } from "@/lib/i18n";
@@ -36,34 +34,11 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { InlineMarkdown } from "@/components/ui/inline-markdown";
 import { TaskStatusMenuItems } from "@/components/task/status-menu";
-import { SORTABLE_PLUGINS } from "./dnd";
+import { SORTABLE_PLUGINS, TASK_SENSORS } from "./dnd";
 
 const KANBAN_CHIP_SIZE_CLASS = "rounded px-1.5 py-0.5 text-xs";
 
-const KANBAN_CARD_SENSORS = [
-  PointerSensor.configure({
-    activationConstraints(event, source) {
-      const target = event.target;
-      const handle = source.handle;
-      if (
-        event.pointerType === "mouse" &&
-        handle &&
-        target instanceof Node &&
-        (target === handle || handle.contains(target))
-      ) {
-        return [new PointerActivationConstraints.Distance({ value: 5 })];
-      }
-
-      const defaults = PointerSensor.defaults.activationConstraints;
-      return typeof defaults === "function"
-        ? defaults(event, source)
-        : defaults;
-    },
-  }),
-  KeyboardSensor,
-];
-
-export function KanbanCard({
+export const KanbanCard = memo(function KanbanCard({
   task,
   index,
   columnId,
@@ -81,7 +56,7 @@ export function KanbanCard({
   const { data: activeAgentTaskIds } = useActiveAgentTaskIds();
   const run = activeAgentTaskIds?.get(task.id) ?? null;
   const runIndicator = run ? listAgentRunPill(run.status) : null;
-  const { data: labels = [] } = useTaskLabels(task.id);
+  const labels = filterLabelsByKind(task.labels, "label");
 
   const { ref, handleRef, isDragging } = useSortable({
     id: task.id,
@@ -91,7 +66,7 @@ export function KanbanCard({
     group: columnId,
     data: { type: "task", task, columnId },
     disabled: dragDisabled,
-    sensors: KANBAN_CARD_SENSORS,
+    sensors: TASK_SENSORS,
     plugins: SORTABLE_PLUGINS,
   });
 
@@ -263,4 +238,4 @@ export function KanbanCard({
       )}
     </div>
   );
-}
+});

@@ -52,7 +52,7 @@
     padding-block: 0.8125rem;
   }
 
-  .sortable-task + .sortable-task .task-row {
+  [data-index]:not([data-index="0"]) > .sortable-task .task-row {
     border-top: 1px solid var(--hairline);
   }
 

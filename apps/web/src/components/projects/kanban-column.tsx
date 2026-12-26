@@ -14,6 +14,7 @@ import { useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { VirtualTaskList } from "@/components/virtual-task-list";
 import { useCreateTask } from "@/hooks/use-tasks";
 import {
   useArchiveSection,
@@ -329,15 +330,18 @@ export function KanbanColumn({
           isDropTarget ? "bg-primary/5 ring-1 ring-inset ring-primary/30" : ""
         }`}
       >
-        {column.tasks.map((task, i) => (
-          <KanbanCard
-            key={task.id}
-            task={task}
-            index={i}
-            columnId={column.id}
-            dragDisabled={taskDragDisabled}
-          />
-        ))}
+        {column.tasks.length > 0 && (
+          <VirtualTaskList tasks={column.tasks} estimateSize={88} gap={8}>
+            {(task, index) => (
+              <KanbanCard
+                task={task}
+                index={index}
+                columnId={column.id}
+                dragDisabled={taskDragDisabled}
+              />
+            )}
+          </VirtualTaskList>
+        )}
         {column.tasks.length === 0 && !adding && (
           <p className="px-2 py-3 text-center text-xs text-muted-foreground">
             {t("kanban.columnEmpty")}
