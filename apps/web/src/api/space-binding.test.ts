@@ -3,9 +3,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/stores/ui", () => ({
   useUiStore: { getState: () => ({ locale: "en" }) },
 }));
-vi.mock("@/lib/access-session", () => ({
-  getAccessSession: vi.fn(),
-}));
 
 async function bootTeam(member: boolean) {
   vi.resetModules();

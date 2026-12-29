@@ -1,4 +1,5 @@
 import { createGoogleAnalytics } from "@liaoran/shared/util/google-analytics";
+import { useQuery } from "@tanstack/react-query";
 import { useAccessSession } from "@/lib/access-session";
 import { getPostAuthDestination, getRequestedPath } from "@/lib/auth-redirect";
 import { identifyPostHogUser } from "@/lib/posthog";
@@ -11,9 +12,10 @@ import {
   ProtectedSessionProvider,
   type ProtectedSession,
 } from "@/lib/session-context";
-import { bindOfflineSession, clearOfflineState } from "@/offline/runtime";
+import { clearOfflineState } from "@/offline/runtime";
+import { offlineSessionQuery } from "@/offline/session";
 import { useUiStore } from "@/stores/ui";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useI18n } from "@/lib/i18n";
 import { Navigate, Outlet, useLocation } from "react-router";
 
@@ -55,47 +57,26 @@ function ProtectedRoute() {
   const { t } = useI18n();
   const { session, isPending, error } = useAccessSession();
   const location = useLocation();
-  const [offlineBoundUserId, setOfflineBoundUserId] = useState<string | null>(
-    null,
-  );
-  const [bindError, setBindError] = useState<string | null>(null);
   const sessionUserId = session?.user?.id ?? null;
+  const binding = useQuery(offlineSessionQuery(sessionUserId));
   const sessionUserName = session?.user?.name ?? null;
   const sessionUserEmail = session?.user?.email ?? null;
   const sessionUserAdmin = session?.user?.admin === true;
   const hasSessionError = Boolean(error);
 
   useEffect(() => {
-    if (isPending) return;
-    if (sessionUserId) {
-      let cancelled = false;
-      void (async () => {
-        writeCachedSession({
-          userId: sessionUserId,
-          name: sessionUserName,
-          email: sessionUserEmail,
-          admin: sessionUserAdmin,
-        });
-        void identifyPostHogUser(sessionUserId, {
-          name: sessionUserName,
-        });
-        await bindOfflineSession(sessionUserId);
-        if (!cancelled) {
-          setOfflineBoundUserId(sessionUserId);
-        }
-      })().catch((error: unknown) => {
-        if (!cancelled)
-          setBindError(error instanceof Error ? error.message : String(error));
-      });
-      return () => {
-        cancelled = true;
-      };
-    }
-    if (hasSessionError) {
+    if (isPending || hasSessionError) return;
+    if (!sessionUserId) {
+      void clearOfflineState().catch(() => undefined);
       return;
     }
-    void clearOfflineState().catch(() => undefined);
-    setOfflineBoundUserId(null);
+    writeCachedSession({
+      userId: sessionUserId,
+      name: sessionUserName,
+      email: sessionUserEmail,
+      admin: sessionUserAdmin,
+    });
+    void identifyPostHogUser(sessionUserId, { name: sessionUserName });
   }, [
     hasSessionError,
     isPending,
@@ -131,16 +112,16 @@ function ProtectedRoute() {
     );
   }
 
-  if (bindError)
+  if (binding.isError)
     return (
       <div className="flex h-screen flex-col items-center justify-center gap-4 p-6">
-        <p role="alert">{bindError}</p>
-        <button type="button" onClick={() => window.location.reload()}>
+        <p role="alert">{binding.error.message}</p>
+        <button type="button" onClick={() => void binding.refetch()}>
           {t("spaces.retry")}
         </button>
       </div>
     );
-  if (offlineBoundUserId !== session.user.id) return <RouteFallback />;
+  if (binding.data !== session.user.id) return <RouteFallback />;
 
   return (
     <ProtectedSessionProvider session={session}>

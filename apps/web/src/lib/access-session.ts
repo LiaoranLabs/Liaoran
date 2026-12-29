@@ -115,6 +115,13 @@ export function getAccessSession(
   });
 }
 
+export function getRequestAccessSession() {
+  const state = queryClient.getQueryState(accessSessionQuery.queryKey);
+  if (state?.fetchStatus === "fetching") return getAccessSession(true);
+  if (!state?.data?.session) return state?.data;
+  return getAccessSession();
+}
+
 export function invalidateAccessSession(): void {
   void queryClient.invalidateQueries({
     queryKey: accessSessionQuery.queryKey,

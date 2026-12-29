@@ -52,14 +52,18 @@ offlineRuntime.enqueueChanges = (changes) => {
   return enqueueChanges(changes);
 };
 
-export async function bindOfflineSession(userId: string): Promise<void> {
+export async function bindOfflineSession(
+  userId: string,
+  signal: AbortSignal,
+): Promise<void> {
   if (!pinSpaceActor(userId)) {
     persistSelectedSpace(userId, userId);
     window.location.replace("/inbox");
     return;
   }
   if (pageActorId !== userId) persistSelectedSpace(userId, userId);
-  const response = await personalApi.get<SpacesResponse>("/spaces");
+  const response = await personalApi.get<SpacesResponse>("/spaces", signal);
+  signal.throwIfAborted();
   setCurrentSpaces(userId, response);
   if (!getCurrentSpace()) {
     await switchOfflineSpace(userId, userId, true);
@@ -74,6 +78,7 @@ export async function bindOfflineSession(userId: string): Promise<void> {
       },
       openAccount: () => localDb.restore(),
     });
+    signal.throwIfAborted();
   }
   await offlineRuntime.start();
 }
