@@ -38,6 +38,7 @@ function normalizeLiaoranSystemPath(
   if (!route) return "/";
   if (route === DEV_CLIENT_ROUTE) return "/";
   if (route === OAUTH_CALLBACK_ROUTE) return initial ? "/" : null;
+  if (route === "apps/callback") return initial ? "/settings/apps" : null;
 
   return `/${route}${url.search}${url.hash}`;
 }

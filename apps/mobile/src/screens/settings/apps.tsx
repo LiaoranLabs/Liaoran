@@ -1,10 +1,14 @@
-import type { AppIntegration } from "@liaoran/shared/agent/composio";
+import {
+  NATIVE_APP_CALLBACK,
+  type AppIntegration,
+} from "@liaoran/shared/agent/composio";
 import {
   useAppActions,
   useAppConnections,
   useApps,
 } from "@liaoran/shared/hooks/use-apps";
 import { ApiError } from "@liaoran/shared/http";
+import * as WebBrowser from "expo-web-browser";
 import {
   ArrowLeft,
   ChevronRight,
@@ -12,13 +16,11 @@ import {
   Search,
   X,
 } from "lucide-react-native";
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import {
   ActivityIndicator,
-  AppState,
   FlatList,
   Image,
-  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -220,28 +222,12 @@ function AppDirectory({ scope }: { scope: MobileSpaceSnapshot }) {
   const [connected, setConnected] = useState(false);
   const [selected, setSelected] = useState<AppIntegration | null>(null);
   const [upgrade, setUpgrade] = useState(false);
-  const [authorizing, setAuthorizing] = useState(false);
   const apps = useApps({ ...client, search, category, connected });
-  const { connect, disconnect, refresh } = useAppConnections(client);
+  const { connect, disconnect, refresh, waiting, setWaiting } =
+    useAppConnections(client);
   const billing = useBillingUsage();
   const blocked = billing.data?.features.mcpAccess === false;
   const busy = connect.isPending || disconnect.isPending;
-  const refreshApps = useCallback(() => {
-    setAuthorizing(false);
-    void refresh();
-  }, [refresh]);
-
-  useEffect(() => {
-    if (!authorizing) return;
-    if (Platform.OS === "web") {
-      window.addEventListener("focus", refreshApps);
-      return () => window.removeEventListener("focus", refreshApps);
-    }
-    const subscription = AppState.addEventListener("change", (state) => {
-      if (state === "active") refreshApps();
-    });
-    return () => subscription.remove();
-  }, [authorizing, refreshApps]);
 
   async function authorize(slug: string) {
     if (busy) return;
@@ -264,13 +250,17 @@ function AppDirectory({ scope }: { scope: MobileSpaceSnapshot }) {
       }
       if (popup?.closed || new URL(url).protocol !== "https:")
         throw new Error();
-      setAuthorizing(true);
-      if (popup) popup.location.replace(url);
-      else await Linking.openURL(url);
+      setWaiting(true);
+      if (popup) {
+        popup.location.replace(url);
+      } else {
+        await WebBrowser.openAuthSessionAsync(url, NATIVE_APP_CALLBACK);
+        if (isCurrentSpace(scope)) void refresh();
+      }
     } catch (error) {
       popup?.close();
       if (!isCurrentSpace(scope)) return;
-      setAuthorizing(false);
+      setWaiting(false);
       if (error instanceof ApiError && error.status === 402) setUpgrade(true);
       else showAlert(t("settings.apps"), t("apps.connectFailed"));
     }
@@ -387,7 +377,7 @@ function AppDirectory({ scope }: { scope: MobileSpaceSnapshot }) {
           {t("settings.apps")}
         </Text>
         <Pressable
-          onPress={refreshApps}
+          onPress={refresh}
           hitSlop={8}
           disabled={apps.isFetching}
           accessibilityRole="button"
@@ -412,7 +402,7 @@ function AppDirectory({ scope }: { scope: MobileSpaceSnapshot }) {
               <Text className="text-sm leading-5 text-muted-foreground">
                 {t("settings.appsDescription")}
               </Text>
-              {authorizing && (
+              {waiting && (
                 <Text className="text-sm text-primary">
                   {t("apps.awaitingAuth")}
                 </Text>

@@ -708,8 +708,8 @@ export class UserWorkspace extends Agent<Env> {
     return this.apps.actions(slug, filters);
   }
 
-  connectApp(slug: string) {
-    return this.apps.connect(slug);
+  connectApp(slug: string, callbackUrl: string) {
+    return this.apps.connect(slug, callbackUrl);
   }
 
   disconnectApp(slug: string, accountId: string) {

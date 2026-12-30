@@ -16,7 +16,7 @@ import {
   Search,
   Unplug,
 } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Navigate } from "react-router";
 import { toast } from "sonner";
 import { personalApi } from "@/api/client";
@@ -176,29 +176,12 @@ function AppDirectory() {
 
 function useAppAccount(client: ReturnType<typeof useAppClient>) {
   const { t } = useI18n();
-  const { connect, disconnect, refresh } = useAppConnections(client);
+  const { connect, disconnect, refresh, waiting, setWaiting } =
+    useAppConnections(client);
   const blocked =
     useBillingUsage({ personal: true }).data?.features.mcpAccess === false;
   const [upgrade, setUpgrade] = useState(false);
-  const [waiting, setWaiting] = useState(false);
   const busy = connect.isPending || disconnect.isPending;
-
-  useEffect(() => {
-    if (!waiting) return;
-    let returned = false;
-    function onReturn() {
-      if (document.hidden || returned) return;
-      returned = true;
-      setWaiting(false);
-      void refresh();
-    }
-    window.addEventListener("focus", onReturn);
-    document.addEventListener("visibilitychange", onReturn);
-    return () => {
-      window.removeEventListener("focus", onReturn);
-      document.removeEventListener("visibilitychange", onReturn);
-    };
-  }, [waiting, refresh]);
 
   async function authorize(slug: string) {
     if (busy) return;
@@ -248,10 +231,7 @@ function useAppAccount(client: ReturnType<typeof useAppClient>) {
     authorize,
     remove,
     connecting: connect.isPending ? connect.variables : null,
-    refresh: () => {
-      setWaiting(false);
-      void refresh();
-    },
+    refresh,
   };
 }
 

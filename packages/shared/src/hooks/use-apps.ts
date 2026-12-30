@@ -14,6 +14,7 @@ import type {
   AppPage,
 } from "../agent/composio.ts";
 import type { HttpClient } from "../http/types.ts";
+import { onAppAuthorization } from "../util/app-authorization.ts";
 
 type AppClient = {
   queryClient: QueryClient;
@@ -117,10 +118,28 @@ export function useAppConnections({
   queryClient,
   userId,
 }: AppClient & { api: Pick<HttpClient, "post" | "delete"> }) {
-  const refresh = useCallback(
-    () => queryClient.invalidateQueries({ queryKey: appsKey(userId) }),
-    [queryClient, userId],
-  );
+  const [waiting, setWaiting] = useState(false);
+  const refresh = useCallback(() => {
+    setWaiting(false);
+    return queryClient.invalidateQueries({ queryKey: appsKey(userId) });
+  }, [queryClient, userId]);
+
+  useEffect(() => onAppAuthorization(refresh), [refresh]);
+  useEffect(() => {
+    if (!waiting || typeof document === "undefined") return;
+    let returned = false;
+    function onReturn() {
+      if (document.hidden || returned) return;
+      returned = true;
+      void refresh();
+    }
+    window.addEventListener("focus", onReturn);
+    document.addEventListener("visibilitychange", onReturn);
+    return () => {
+      window.removeEventListener("focus", onReturn);
+      document.removeEventListener("visibilitychange", onReturn);
+    };
+  }, [waiting, refresh]);
   const connect = useMutation(
     {
       retry: false,
@@ -147,5 +166,5 @@ export function useAppConnections({
     },
     queryClient,
   );
-  return { connect, disconnect, refresh };
+  return { connect, disconnect, refresh, waiting, setWaiting };
 }

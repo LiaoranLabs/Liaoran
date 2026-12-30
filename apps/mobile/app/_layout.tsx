@@ -7,12 +7,13 @@ import "../src/lib/agent-resolvers";
 
 import "../global.css";
 import { LocalFirstProvider } from "@liaoran/shared";
+import { finishWebAppAuthorization } from "@liaoran/shared/util/app-authorization";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import * as WebBrowser from "expo-web-browser";
 import { vars } from "nativewind";
-import { View } from "react-native";
+import { Platform, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -27,6 +28,8 @@ import {
 } from "../src/styles/themes/theme-provider";
 import type { Theme } from "../src/styles/themes/colors";
 
+if (Platform.OS === "web" && typeof window !== "undefined")
+  finishWebAppAuthorization();
 WebBrowser.maybeCompleteAuthSession();
 
 const localFirstContext = { db: localDb, sync: offlineRuntime };

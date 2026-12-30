@@ -1,5 +1,6 @@
 import "./lib/crypto-polyfill";
 
+import { finishWebAppAuthorization } from "@liaoran/shared/util/app-authorization";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -18,6 +19,8 @@ import { queryClient } from "./query-client";
 import { retireServiceWorkers } from "./service-worker-retirement";
 import "@liaoran/shared/styles/globals.css";
 import "./components/task-layout.css";
+
+finishWebAppAuthorization();
 
 const mobileWebRedirectURL =
   getMobileWebAuthCallbackFallbackURL({

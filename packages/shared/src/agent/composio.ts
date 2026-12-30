@@ -1,10 +1,19 @@
+export const NATIVE_APP_CALLBACK = "liaoran://apps/callback";
+export const APP_CALLBACK_PATH = "/settings/apps";
+export const APP_CALLBACK_PARAM = "app_callback";
+
 export interface AppIntegration {
   slug: string;
   name: string;
   logo: string | null;
   description: string;
   categories: string[];
-  status: "connected" | "disconnected" | "expired" | "available" | "unsupported";
+  status:
+    | "connected"
+    | "disconnected"
+    | "expired"
+    | "available"
+    | "unsupported";
   accountId: string | null;
 }
 

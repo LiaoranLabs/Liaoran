@@ -231,7 +231,7 @@ export class ComposioApps {
     return items.find((item) => item.slug === slug);
   }
 
-  async connect(slug: string) {
+  async connect(slug: string, callbackUrl: string) {
     const app = await this.connection(slug);
     if (
       !app?.composio_managed_auth_schemes?.length ||
@@ -242,6 +242,7 @@ export class ComposioApps {
     const session = await this.session();
     const link = await this.client.toolRouter.session.link(session.id, {
       toolkit: slug,
+      callback_url: callbackUrl,
     });
     const url = new URL(link.redirect_url);
     if (

@@ -827,7 +827,7 @@ export const en: TranslationDictionary = {
   "apps.popupBlocked":
     "The authorization window was blocked. Allow pop-ups for this site and try again.",
   "apps.awaitingAuth":
-    "Complete authorization in the new window, then return and refresh your connections.",
+    "Finish signing in to the app. Liaoran will refresh your connections automatically.",
   "apps.status.connected": "Connected",
   "apps.status.disconnected": "Not connected",
   "apps.status.expired": "Connection expired",

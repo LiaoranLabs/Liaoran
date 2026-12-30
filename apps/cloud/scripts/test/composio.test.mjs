@@ -202,20 +202,24 @@ test("public app icons only serve SVGs from the Composio logo host", async () =>
 });
 
 test("OAuth only opens hosted links and disconnect checks the user, app and account", async (t) => {
+  const callback = "https://liaoran.com/settings/apps?app_callback=1";
   let current = null;
   let redirect = "https://other.example.com/link/secret";
   const { apps, calls } = fixture(t, ({ path, method, body }) => {
     if (path.endsWith("/toolkits"))
       return { items: [{ ...gmail, connected_account: current }] };
     if (path.endsWith("/link")) {
-      assert.deepEqual(body, { toolkit: "gmail" });
+      assert.deepEqual(body, { toolkit: "gmail", callback_url: callback });
       return { redirect_url: redirect, link_token: "private" };
     }
     if (method === "DELETE") return { success: true };
   });
-  await assert.rejects(apps.connect("gmail"), /Invalid app authorization/);
+  await assert.rejects(
+    apps.connect("gmail", callback),
+    /Invalid app authorization/,
+  );
   redirect = "https://connect.composio.dev/link/valid";
-  assert.deepEqual(await apps.connect("gmail"), { url: redirect });
+  assert.deepEqual(await apps.connect("gmail", callback), { url: redirect });
   current = { ...account, user_id: "other" };
   assert.equal(await apps.disconnect("gmail", "ca_1"), false);
   current = account;
@@ -318,6 +322,67 @@ test("a missing session is recreated on read, and final purge removes only the u
       "/tool_router/session/trs_1",
     ],
   );
+});
+
+test("app connections return to a trusted frontend or the fixed native callback", async () => {
+  const callbacks = [];
+  const { appsRouter } = load("src/routes/apps.ts", {
+    agents: {
+      getAgentByName: async () => ({
+        connectApp: async (slug, url) => {
+          assert.equal(slug, "github");
+          callbacks.push(url);
+          return { url: "https://connect.composio.dev/link/test" };
+        },
+      }),
+    },
+    "../lib/billing/plan-features": {
+      assertCanUseBillingFeature: async () => {},
+    },
+    "../lib/billing/errors": {},
+    "../lib/with-auth": {
+      withAuthedTenantDb: (_, fn) =>
+        fn({ id: "alice" }, { userId: "alice" }, { kind: "personal" }),
+    },
+  });
+  const api = "https://liaoran.com/api/ai/apps";
+  const router = new Hono().route("/api/ai/apps", appsRouter);
+  const connect = (origin, env = {}) =>
+    router.request(
+      api + "/github/connect?callback_url=https://untrusted.example",
+      { method: "POST", headers: { Origin: origin } },
+      {
+        COMPOSIO_API_KEY: "test",
+        BETTER_AUTH_URL: "https://liaoran.com",
+        ...env,
+      },
+    );
+  assert.equal((await connect("https://liaoran.com")).status, 200);
+  assert.equal((await connect("https://m.liaoran.com")).status, 200);
+  assert.equal((await connect("liaoran://")).status, 200);
+  assert.equal((await connect("http://localhost:5173")).status, 403);
+  assert.equal(
+    (await connect("http://localhost:5173", { IS_DEV: "1" })).status,
+    200,
+  );
+  assert.equal(
+    (await connect("https://liaoran.com.untrusted.example")).status,
+    403,
+  );
+  assert.deepEqual(callbacks, [
+    "https://liaoran.com/settings/apps?app_callback=1",
+    "https://m.liaoran.com/settings/apps?app_callback=1",
+    api + "/callback/native",
+    "http://localhost:5173/settings/apps?app_callback=1",
+  ]);
+  const result = await router.request(
+    callbacks[2] +
+      "?status=success&connected_account_id=private&next=https://untrusted.example",
+  );
+  assert.equal(result.status, 302);
+  assert.equal(result.headers.get("Location"), "liaoran://apps/callback");
+  assert.equal(result.headers.get("Cache-Control"), "no-store");
+  assert.equal(result.headers.has("Set-Cookie"), false);
 });
 
 test("apps routes reject team requests, enforce the plan only for connecting and handle missing keys", async () => {

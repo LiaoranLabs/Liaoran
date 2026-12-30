@@ -1,3 +1,8 @@
+import {
+  APP_CALLBACK_PARAM,
+  APP_CALLBACK_PATH,
+  NATIVE_APP_CALLBACK,
+} from "@liaoran/shared/agent/composio";
 import { getAgentByName } from "agents";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -9,6 +14,11 @@ import {
 import { assertCanUseBillingFeature } from "../lib/billing/plan-features";
 import { COMPOSIO_LOGO_BASE, composioApiKey } from "../lib/composio";
 import { log } from "../lib/log";
+import {
+  isDevHttpOrigin,
+  originOf,
+  trustedFrontendOrigins,
+} from "../lib/origin";
 import {
   type RouteCtx,
   type RouteEnv,
@@ -87,7 +97,33 @@ function withApps(
   });
 }
 
+function appCallbackUrl(c: RouteCtx) {
+  const env = c.env as RouteEnv & { BETTER_AUTH_TRUSTED_ORIGINS?: string };
+  const base = originOf(env.BETTER_AUTH_URL) ?? new URL(c.req.url).origin;
+  const origin = c.req.header("Origin") ?? base;
+  if (origin === "liaoran://") {
+    const api = env.IS_DEV === "1" ? new URL(c.req.url).origin : base;
+    return `${api}/api/ai/apps/callback/native`;
+  }
+  if (originOf(origin) !== origin) return null;
+  if (
+    origin !== base &&
+    !trustedFrontendOrigins(env.BETTER_AUTH_TRUSTED_ORIGINS).includes(origin) &&
+    !(env.IS_DEV === "1" && isDevHttpOrigin(origin))
+  )
+    return null;
+  const callback = new URL(APP_CALLBACK_PATH, origin);
+  callback.searchParams.set(APP_CALLBACK_PARAM, "1");
+  return callback.href;
+}
+
 export const appsRouter = new Hono<{ Bindings: RouteEnv }>();
+
+appsRouter.get("/callback/native", (c) => {
+  c.header("Cache-Control", "no-store");
+  c.header("Referrer-Policy", "no-referrer");
+  return c.redirect(NATIVE_APP_CALLBACK);
+});
 
 appsRouter.get("/", (c) =>
   withApps(c, async (workspace, query) =>
@@ -129,7 +165,9 @@ appsRouter.get("/icons/:file", async (c) => {
 
 appsRouter.post("/:slug/connect", (c) =>
   withApps(c, async (workspace) => {
-    const link = await workspace.connectApp(c.req.param("slug"));
+    const callbackUrl = appCallbackUrl(c);
+    if (!callbackUrl) return c.json({ error: "Untrusted app origin." }, 403);
+    const link = await workspace.connectApp(c.req.param("slug"), callbackUrl);
     return link
       ? c.json(link)
       : c.json({ error: "This app cannot be connected." }, 409);

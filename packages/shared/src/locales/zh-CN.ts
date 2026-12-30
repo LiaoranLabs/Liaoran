@@ -802,7 +802,7 @@ export const zhCN: TranslationDictionary = {
   "apps.upgrade": "升级以连接应用",
   "apps.personalOnly": "仅可在个人空间连接应用。",
   "apps.popupBlocked": "弹窗被拦截，请允许此网站打开弹窗后重试。",
-  "apps.awaitingAuth": "请在新窗口中完成授权，返回后将自动刷新连接状态。",
+  "apps.awaitingAuth": "请完成授权，了然会自动刷新连接状态。",
   "apps.status.connected": "已连接",
   "apps.status.disconnected": "未连接",
   "apps.status.expired": "授权已过期",
