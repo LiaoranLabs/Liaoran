@@ -693,6 +693,10 @@ function backofficeDeletionFixture({
     }
   }
   const { backofficeRouter } = load("cloud/src/routes/backoffice.ts", {
+    agents: {},
+    "../agent/user-workspace": {},
+    "../lib/billing/usage-periods": {},
+    "../lib/broadcast": {},
     "@liaoran/shared": { BackofficeDeleteAccountRequestSchema },
     "../db": {},
     "../db/schema/global": {},

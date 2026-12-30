@@ -43,7 +43,8 @@ import {
 } from "../lib/billing/workspace-quota";
 import { broadcastToUser } from "../lib/broadcast";
 import { errorMessage, log } from "../lib/log";
-import { assertTenantAvailable } from "../lib/account-state";
+import { assertAccountAvailable, assertTenantAvailable } from "../lib/account-state";
+import { ComposioApps, composioApiKey, type AppFilters } from "../lib/composio";
 import { normalizeWorkspacePath } from "../lib/workspace-upload-path";
 import { assertAbsolutePath } from "./workspace-paths";
 import type {
@@ -111,6 +112,16 @@ export interface UserMcpStateView {
 }
 
 const HEADER_NAME_RE = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
+
+function isComposioConnect(url: string) {
+  const target = URL.parse(url);
+  return target?.origin === "https://connect.composio.dev" &&
+    target.pathname.replace(/\/+$/, "") === "/mcp";
+}
+
+function isCustomMcpServer(id: string, url: string) {
+  return id !== "composio" && !isComposioConnect(url);
+}
 
 function parseMcpUrl(rawUrl: string): string {
   const parsed = new URL(rawUrl);
@@ -681,10 +692,36 @@ export class UserWorkspace extends Agent<Env> {
     );
   }
 
+  private _apps?: ComposioApps;
+
+  private get apps() {
+    const key = composioApiKey(this.env);
+    if (!key) throw new Error("Apps are unavailable");
+    return this._apps ??= new ComposioApps(this.name, key, this.ctx.storage);
+  }
+
+  appDirectory(filters: AppFilters) {
+    return this.apps.directory(filters);
+  }
+
+  appActions(slug: string, filters: AppFilters) {
+    return this.apps.actions(slug, filters);
+  }
+
+  connectApp(slug: string) {
+    return this.apps.connect(slug);
+  }
+
+  disconnectApp(slug: string, accountId: string) {
+    return this.apps.disconnect(slug, accountId);
+  }
+
   async connectMcpServer(input: UserMcpServerInput) {
     const name = input.name.trim();
     if (!name) throw new Error("MCP server name is required.");
     const url = parseMcpUrl(input.url);
+    if (isComposioConnect(url))
+      throw new Error("Connect Composio apps in Settings → Apps.");
     const result = await this.addMcpServer(
       name,
       url,
@@ -714,18 +751,37 @@ export class UserWorkspace extends Agent<Env> {
   }
 
   async listReadyMcpTools(): Promise<McpToolDescriptor[]> {
-    await this.mcp.waitForConnections({ timeout: 3_000 });
-    return this.mcp.listTools({ state: "ready" }).map((tool) => ({
-      serverId: tool.serverId,
-      name: tool.name,
-      description: tool.description,
-      title: tool.title ?? tool.annotations?.title,
-      inputSchema: tool.inputSchema,
-      outputSchema: tool.outputSchema,
-    }));
+    const [apps] = await Promise.all([
+      composioApiKey(this.env)
+        ? this.apps.listTools().catch(() => {
+            log.warn("UserWorkspace", "App tool discovery failed");
+            return [];
+          })
+        : [],
+      this.mcp.waitForConnections({ timeout: 3_000 }),
+    ]);
+    const serverIds = this.mcp.listServers()
+      .filter((server) => isCustomMcpServer(server.id, server.server_url))
+      .map((server) => server.id);
+    const custom = this.mcp.listTools({ state: "ready", serverId: serverIds }).map(toMcpTool);
+    return [...custom, ...apps];
   }
 
   async callMcpTool(params: McpToolCallParams): Promise<McpToolCallResult> {
+    if (params.serverId === "composio") {
+      await assertAccountAvailable(this.env.HYPERDRIVE, this.name);
+      try {
+        return await this.apps.callTool(params);
+      } catch {
+        return {
+          isError: true,
+          content: [{
+            type: "text",
+            text: "App request failed. Check Settings → Apps. Verify the outcome before repeating any action.",
+          }],
+        };
+      }
+    }
     await this.mcp.waitForConnections({ timeout: 3_000 });
     try {
       return (await this.mcp.callTool({
@@ -779,6 +835,7 @@ export class UserWorkspace extends Agent<Env> {
       this._workspace = null;
       this._computer = null;
       this._workspaceStorage = null;
+      this._apps = undefined;
       if (restart) {
         await this.lifecycle.disableAlarms();
         await this.lifecycle.dispose();
@@ -795,6 +852,7 @@ export class UserWorkspace extends Agent<Env> {
 
   async purgeForAccountDeletion(userId: string): Promise<void> {
     if (this.name !== userId) throw new Error("Invalid workspace owner");
+    if (composioApiKey(this.env)) await this.apps.purge();
     await this.lifecycle.disableAlarms();
     for (const socket of this.ctx.getWebSockets())
       socket.close(1000, "Account deleted");
@@ -838,30 +896,38 @@ export class UserWorkspace extends Agent<Env> {
   }
 }
 
-function toMcpStateView(state: MCPServersState): UserMcpStateView {
-  const servers = Object.entries(state.servers).map(([id, server]) => ({
-    id,
-    name: server.name,
-    url: server.server_url,
-    authUrl: server.auth_url,
-    state: server.state,
-    instructions: server.instructions,
-    error: server.error,
-  }));
-  const tools = state.tools.map((tool) => ({
+function toMcpTool(tool: MCPServersState["tools"][number]): McpToolDescriptor {
+  return {
     serverId: tool.serverId,
     name: tool.name,
     description: tool.description,
     title: tool.title ?? tool.annotations?.title,
     inputSchema: tool.inputSchema,
     outputSchema: tool.outputSchema,
-  }));
-  const prompts = state.prompts.map((prompt) => ({
+  };
+}
+
+function toMcpStateView(state: MCPServersState): UserMcpStateView {
+  const servers = Object.entries(state.servers)
+    .filter(([id, server]) => isCustomMcpServer(id, server.server_url))
+    .map(([id, server]) => ({
+      id,
+      name: server.name,
+      url: server.server_url,
+      authUrl: server.auth_url,
+      state: server.state,
+      instructions: server.instructions,
+      error: server.error,
+    }));
+  const ids = new Set(servers.map((server) => server.id));
+  const visible = (item: { serverId: string }) => ids.has(item.serverId);
+  const tools = state.tools.filter(visible).map(toMcpTool);
+  const prompts = state.prompts.filter(visible).map((prompt) => ({
     serverId: prompt.serverId,
     name: prompt.name,
     description: prompt.description,
   }));
-  const resources = state.resources.map((resource) => ({
+  const resources = state.resources.filter(visible).map((resource) => ({
     serverId: resource.serverId,
     uri: resource.uri,
     name: resource.name,
@@ -876,7 +942,7 @@ function toMcpStateView(state: MCPServersState): UserMcpStateView {
         }>;
       }
     ).resourceTemplates ?? []
-  ).map((template) => ({
+  ).filter(visible).map((template) => ({
     serverId: template.serverId,
     uriTemplate: template.uriTemplate,
     name: template.name,

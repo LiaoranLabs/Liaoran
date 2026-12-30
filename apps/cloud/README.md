@@ -28,6 +28,12 @@ No verification email is sent in this mode. Accept the displayed registration
 agreement before continuing. Production email delivery requires its own setup
 and does not use the development code.
 
+### Connected apps
+
+Set `COMPOSIO_API_KEY` in `apps/cloud/.dev.vars` for local use and as a Worker secret in production. Use separate Composio projects for different environments. The project key needs catalog read access, session management and tool execution, and permission to list and delete connected accounts. Keep it on the Worker.
+
+Open **Settings → Apps** in a personal space to browse apps and connect an account. Connections and agent calls use the existing `mcpAccess` plan feature. Users can still disconnect after a downgrade. Without the secret, the Apps page reports that connections are unavailable and custom MCP servers keep working.
+
 ### Hyperdrive / Postgres connection
 
 `HYPERDRIVE` is the database binding for both global account data and tenant business data.

@@ -6,6 +6,7 @@
 # `1` enables local-development behavior. Global and tenant business data
 # use PostgreSQL through HYPERDRIVE, including in local development.
 IS_DEV=1
+COMPOSIO_API_KEY=
 
 # --- Better-Auth ---
 # Random 32+ byte hex string. Generate with: openssl rand -hex 32

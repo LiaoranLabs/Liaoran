@@ -3,6 +3,7 @@ import { lazy, type ReactNode } from "react";
 const Files = lazy(() => import("../screens/workspace"));
 const File = lazy(() => import("../screens/workspace-file"));
 const Projects = lazy(() => import("../screens/projects"));
+const Apps = lazy(() => import("../screens/settings/apps"));
 const Skills = lazy(() => import("../screens/settings/skills"));
 const Sandbox = lazy(() => import("../screens/settings/sandbox"));
 const Billing = lazy(() => import("../screens/settings/billing"));
@@ -43,6 +44,11 @@ export const SETTINGS_PAGES = {
     sectionPath: "/manage-projects",
     parameters: [],
     render: () => <Projects />,
+  },
+  "/settings/apps": {
+    sectionPath: "/settings/apps",
+    parameters: [],
+    render: () => <Apps />,
   },
   "/settings/skills": {
     sectionPath: "/settings/skills",

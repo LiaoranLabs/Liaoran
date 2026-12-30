@@ -33,6 +33,60 @@ function codeGroup(...scripts: string[]): RunCodeGroup {
 }
 
 describe("tool result normalization", () => {
+  it("describes the first Composio action and keeps its result", () => {
+    const toolName = "tool_6Abc829_COMPOSIO_MULTI_EXECUTE_TOOL";
+    const email = {
+      tool_slug: "GMAIL_SEND_EMAIL",
+      arguments: {
+        recipient_email: "ada@example.com",
+        subject: "Design review\nSecond line",
+        body: "Private message",
+      },
+    };
+    const post = {
+      tool_slug: "TWITTER_CREATION_OF_A_POST",
+      arguments: { text: "Release notes" },
+    };
+    const result = display(toolName, { id: "message-1" }, {
+      tools: [email, post],
+    });
+    assert.equal(result.title, "Composio · Send email +1");
+    assert.equal(result.summary, "ada@example.com · Design review");
+    const [detail] = result.details;
+    assert.ok(detail.kind === "text");
+    assert.deepEqual(JSON.parse(detail.text), { id: "message-1" });
+    const live = buildToolDisplay(
+      { toolName, args: { tools: [post] }, status: "running" },
+      "zh-CN",
+    );
+    assert.equal(live.title, "Composio · 在 X 发帖");
+    assert.equal(live.summary, "Release notes");
+  });
+
+  it("limits Composio search previews and masks credentials without relabeling other MCP calls", () => {
+    const toolName = "tool_composio_COMPOSIO_SEARCH_TOOLS";
+    const search = display(
+      toolName,
+      { content: [{ type: "text", text: "api_key=private-key" }] },
+      { queries: [{ use_case: "Check email " + "a".repeat(100) }] },
+    );
+    assert.equal(search.title, "Composio · Find tools");
+    assert.ok(search.summary.startsWith("Check email "));
+    assert.equal(search.summary.length, 60);
+    assert.doesNotMatch(JSON.stringify(search), /private-key/);
+    const error = buildToolDisplay({
+      toolName,
+      status: "error",
+      args: { url: "https://example.com?token=secret" },
+      result: "ERROR: Invalid Bearer private-credential",
+    });
+    assert.equal(error.summary, "");
+    assert.equal(error.error, "Invalid Bearer …");
+    assert.equal(error.status, "error");
+    const other = "tool_abc_SEARCH_TOOLS";
+    assert.equal(display(other, {}).summary, other);
+  });
+
   it("uses a code step's purpose during execution and keeps the original program and result", () => {
     const args = {
       title: "Check launch deadlines",

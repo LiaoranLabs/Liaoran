@@ -180,6 +180,58 @@ function firstLine(value: string): string {
   return value.split(/\r?\n/, 1)[0];
 }
 
+const COMPOSIO_ACTIONS = new Map<string, TranslationKey>([
+  ["SEARCH_TOOLS", "terminal.tool.searchTools"],
+  ["GET_TOOL_SCHEMAS", "terminal.tool.toolSchemas"],
+  ["MANAGE_CONNECTIONS", "terminal.tool.manageConnections"],
+  ["MULTI_EXECUTE_TOOL", "terminal.tool.runTools"],
+  ["GMAIL_SEND_EMAIL", "terminal.tool.sendEmail"],
+  ["OUTLOOK_SEND_EMAIL", "terminal.tool.sendEmail"],
+  ["GMAIL_CREATE_EMAIL_DRAFT", "terminal.tool.draftEmail"],
+  ["TWITTER_CREATION_OF_A_POST", "terminal.tool.postOnX"],
+]);
+
+function maskMcpSecrets(value: string) {
+  return value
+    .replace(/\bBearer\s+[\w.+/=-]+/gi, "Bearer …")
+    .replace(
+      /((?:api[_-]?key|token|secret|password|authorization|cookie)[\\"']*\s*[:=]\s*[\\"']*)(?:Basic\s+)?[^\s,}"'\\&]+/gi,
+      "$1…",
+    );
+}
+
+function mcpLabel(value: unknown) {
+  const line = firstLine(text(Array.isArray(value) ? value[0] : value));
+  if (!line || /:\/\/|^[{\[]/.test(line)) return "";
+  return maskMcpSecrets(line).replace(/^(.{59}).{2,}$/su, "$1…");
+}
+
+function composioStep(name: string, args: ToolInput["args"], locale: Locale) {
+  const tools =
+    name === "MULTI_EXECUTE_TOOL" && Array.isArray(args.tools) ? args.tools : [];
+  const first = record(tools[0]);
+  const slug = text(first.tool_slug).toUpperCase();
+  const action = /^[A-Z][A-Z0-9_]{1,63}$/.test(slug) ? slug : name;
+  const params = tools.length ? record(first.arguments) : args;
+  const key = COMPOSIO_ACTIONS.get(action);
+  const label = key
+    ? translate(locale, key)
+    : action[0] + action.slice(1).toLowerCase().replaceAll("_", " ");
+  const query = Array.isArray(args.queries)
+    ? record(args.queries[0]).use_case
+    : "";
+  const preview = action === "TWITTER_CREATION_OF_A_POST" ? params.text : query;
+  return {
+    title: `Composio · ${label}${tools.length > 1 ? ` +${tools.length - 1}` : ""}`,
+    summary: [
+      mcpLabel(params.recipient_email ?? params.to),
+      mcpLabel(params.subject ?? params.title ?? params.toolkits ?? preview),
+    ]
+      .filter(Boolean)
+      .join(" · "),
+  };
+}
+
 function attachmentTitle(result?: string) {
   const output = parseToolObject(result);
   const data = record(output?.data ?? output);
@@ -666,6 +718,13 @@ export function buildToolDisplay(
     planGate,
     details,
   };
+  const composio = /^tool_[a-zA-Z0-9]+_COMPOSIO_([A-Z0-9_]+)$/.exec(toolName);
+  if (composio) {
+    if (display.error) display.error = maskMcpSecrets(display.error);
+    for (const detail of details)
+      if (detail.kind === "text") detail.text = maskMcpSecrets(detail.text);
+    return { ...display, ...composioStep(composio[1], args, locale) };
+  }
   if (step?.action === "code") {
     const lines = text(args.code).split("\n").length;
     if (lines > 1)

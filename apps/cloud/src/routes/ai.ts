@@ -18,6 +18,7 @@ import { assertCanUseBillingFeature } from "../lib/billing/plan-features";
 import { log } from "../lib/log";
 import { type RouteEnv, withAuthedTenantDb } from "../lib/with-auth";
 import * as agentTaskService from "../services/agent-task";
+import { appsRouter } from "./apps";
 
 export const aiRouter = new Hono<{ Bindings: RouteEnv }>();
 
@@ -28,6 +29,8 @@ const PROVIDER_CONFIG_MANAGED_RESPONSE = {
 const TestModelRequestSchema = z.object({
   mode: AiModeSchema.default(DEFAULT_AI_MODE),
 });
+
+aiRouter.route("/apps", appsRouter);
 
 aiRouter.get("/modes", (c) =>
   withAuthedTenantDb(c, async () =>

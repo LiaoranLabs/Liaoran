@@ -40,6 +40,9 @@ importers:
       '@cloudflare/think':
         specifier: ^0.24.0
         version: 0.24.0(7ab301c23acb715049b7fd20b8b01a9f)
+      '@composio/client':
+        specifier: 2.7.0
+        version: 2.7.0
       '@hono/zod-validator':
         specifier: ^0.5.0
         version: 0.5.0(hono@4.12.18)(zod@4.6.7)
@@ -52,6 +55,9 @@ importers:
       '@liaoran/sync':
         specifier: workspace:*
         version: link:../../packages/sync
+      '@modelcontextprotocol/client':
+        specifier: 2.4.0
+        version: 2.4.0
       '@rolldown/plugin-babel':
         specifier: ^0.2.3
         version: 0.2.3(@babel/core@7.29.17)(@babel/plugin-transform-runtime@7.29.17(@babel/core@7.29.17))(@babel/runtime@7.29.17)(rolldown@1.1.8)(vite@8.1.6(@types/node@25.8.0)(esbuild@0.28.2)(jiti@2.6.1)(terser@5.51.4)(tsx@4.22.0)(yaml@2.9.1))
@@ -1847,6 +1853,15 @@ packages:
       vitest: ^4.1.0 || ^5.0.0
     peerDependenciesMeta:
       vitest:
+        optional: true
+
+  '@composio/client@2.7.0':
+    resolution: {integrity: sha512-csMCjcK8V4obWTtKz1hE1eTuJl5I4rz/IqmNpBYZNNx27CZZmsxk4Lu2fGy2GGFEoMsA9ZVypXeltftEo0rKqg==}
+    engines: {node: '>=22'}
+    peerDependencies:
+      effect: '*'
+    peerDependenciesMeta:
+      effect:
         optional: true
 
   '@cspotcode/source-map-support@0.8.1':
@@ -12583,6 +12598,8 @@ snapshots:
       undici: 7.30.2
     optionalDependencies:
       vitest: 4.1.6(@opentelemetry/api@1.10.0)(@types/node@25.8.0)(jsdom@29.1.1(@noble/hashes@2.2.0))(msw@2.14.6(@types/node@25.8.0)(typescript@5.9.3))(vite@8.1.6(@types/node@25.8.0)(esbuild@0.28.2)(jiti@2.6.1)(terser@5.51.4)(tsx@4.22.0)(yaml@2.9.1))
+
+  '@composio/client@2.7.0': {}
 
   '@cspotcode/source-map-support@0.8.1':
     dependencies:
