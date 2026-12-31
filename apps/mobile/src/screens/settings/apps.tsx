@@ -1,5 +1,6 @@
 import {
   NATIVE_APP_CALLBACK,
+  type AppCategory,
   type AppIntegration,
 } from "@liaoran/shared/agent/composio";
 import {
@@ -23,7 +24,6 @@ import {
   Image,
   Platform,
   Pressable,
-  ScrollView,
   Text,
   TextInput,
   View,
@@ -286,6 +286,17 @@ function AppDirectory({ scope }: { scope: MobileSpaceSnapshot }) {
     });
   }
 
+  function renderCategory({ item }: { item: AppCategory }) {
+    return (
+      <Chip
+        label={item.name}
+        active={category === item.slug}
+        compact
+        onPress={() => setCategory(item.slug)}
+      />
+    );
+  }
+
   function renderApp({ item }: { item: AppIntegration }) {
     const { status, slug } = item;
     const connecting = connect.isPending && connect.variables === slug;
@@ -427,25 +438,26 @@ function AppDirectory({ scope }: { scope: MobileSpaceSnapshot }) {
                   </Pressable>
                 ))}
               </View>
-              <ScrollView
+              <FlatList
                 horizontal
+                data={apps.categories}
+                keyExtractor={(item) => item.slug}
+                renderItem={renderCategory}
+                initialNumToRender={6}
+                maxToRenderPerBatch={6}
+                windowSize={5}
                 showsHorizontalScrollIndicator={false}
                 keyboardShouldPersistTaps="handled"
                 contentContainerClassName="gap-2"
-              >
-                {[
-                  { slug: "", name: t("apps.allCategories") },
-                  ...apps.categories,
-                ].map(({ slug, name }) => (
+                ListHeaderComponent={
                   <Chip
-                    key={slug}
-                    label={name}
-                    active={category === slug}
+                    label={t("apps.allCategories")}
+                    active={!category}
                     compact
-                    onPress={() => setCategory(slug)}
+                    onPress={() => setCategory("")}
                   />
-                ))}
-              </ScrollView>
+                }
+              />
             </View>
           }
           ListFooterComponent={

@@ -113,6 +113,37 @@ test("app catalog merges this session's accounts and fetches actions on demand",
   );
 });
 
+test("the app directory deduplicates categories before caching and returning them", async (t) => {
+  const { apps, calls } = fixture(t, ({ path }) => {
+    if (path === "/toolkits") return { items: [] };
+    if (path === "/toolkits/categories")
+      return {
+        items: [
+          { id: "crm", name: "CRM" },
+          { id: "", name: "Empty" },
+          ...Array(68000).fill({ id: "email", name: "Email" }),
+          { id: "crm", name: "Crm" },
+          { id: "calendar", name: "Calendar" },
+        ],
+      };
+  });
+  const categories = [
+    { slug: "crm", name: "CRM" },
+    { slug: "email", name: "Email" },
+    { slug: "calendar", name: "Calendar" },
+  ];
+  assert.deepEqual((await apps.directory({})).categories, categories);
+  assert.deepEqual(
+    (await apps.directory({ search: "mail" })).categories,
+    categories,
+  );
+  assert.deepEqual((await apps.directory({ cursor: "next" })).categories, []);
+  assert.equal(
+    calls.filter(({ path }) => path === "/toolkits/categories").length,
+    1,
+  );
+});
+
 test("app icons use the catalog logo key and keep external HTTPS images", async (t) => {
   const toolkit = (slug, logo) => ({
     ...gmail,

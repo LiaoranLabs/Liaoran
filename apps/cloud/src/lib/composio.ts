@@ -5,11 +5,12 @@ import type {
   SessionToolkitsResponse,
 } from "@composio/client/resources/tool-router/session";
 import type { ToolkitListResponse } from "@composio/client/resources/toolkits";
-import type {
-  AppAction,
-  AppDirectory,
-  AppIntegration,
-  AppPage,
+import {
+  uniqueAppCategories,
+  type AppAction,
+  type AppDirectory,
+  type AppIntegration,
+  type AppPage,
 } from "@liaoran/shared/agent/composio";
 import {
   Client,
@@ -184,7 +185,7 @@ export class ComposioApps {
   private async listCategories() {
     if (this.categories) return this.categories;
     const { items } = await this.client.toolkits.retrieveCategories();
-    this.categories = items.map(({ id, name }) => ({ slug: id, name }));
+    this.categories = uniqueAppCategories(items);
     return this.categories;
   }
 

@@ -7,11 +7,12 @@ import {
   type QueryKey,
 } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type {
-  AppAction,
-  AppDirectory,
-  AppIntegration,
-  AppPage,
+import {
+  uniqueAppCategories,
+  type AppAction,
+  type AppDirectory,
+  type AppIntegration,
+  type AppPage,
 } from "../agent/composio.ts";
 import type { HttpClient } from "../http/types.ts";
 import { onAppAuthorization } from "../util/app-authorization.ts";
@@ -96,9 +97,13 @@ export function useApps({
     filters,
   );
   const first = query.data?.pages[0];
+  const categories = useMemo(
+    () => uniqueAppCategories(first?.categories ?? []),
+    [first?.categories],
+  );
   return {
     ...query,
-    categories: first?.categories ?? [],
+    categories,
     configured: first?.configured ?? true,
   };
 }
