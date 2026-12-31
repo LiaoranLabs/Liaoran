@@ -90,7 +90,7 @@ export function buildMcpToolSet(
     out[toolName] = tool({
       description:
         mcpTool.serverId === "composio"
-          ? `${description}\nUse this for requested app actions. If an account is missing or expired, direct the user to Settings → Apps. Confirm the account, destination and content with the user before sending or publishing.`
+          ? `${description}\nUse this for requested app actions. If an account is missing or expired, ask the space owner to connect it in Settings → Apps. Confirm the account, destination and content with the user before sending or publishing.`
           : `${description}\nUse this when the user asks for "mcp ${mcpTool.name}".`,
       inputSchema: inputSchemaFromJson(mcpTool.inputSchema),
       execute: async (args: unknown) => {

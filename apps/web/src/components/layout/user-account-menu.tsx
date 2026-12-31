@@ -138,12 +138,10 @@ export function UserAccountMenu() {
             : t("settings.billing.open")}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        {space?.kind === "personal" && (
-          <DropdownMenuItem render={<Link to="/settings/apps" />}>
-            <LayoutGrid className="size-4" />
-            {t("settings.apps")}
-          </DropdownMenuItem>
-        )}
+        <DropdownMenuItem render={<Link to="/settings/apps" />}>
+          <LayoutGrid className="size-4" />
+          {t("settings.apps")}
+        </DropdownMenuItem>
         <DropdownMenuItem render={<Link to="/settings/mcp" />}>
           <PlugZap className="size-4" />
           {t("settings.mcp")}

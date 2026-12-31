@@ -398,7 +398,7 @@ export class UserData extends DurableObject<Env> {
       const delivery = await this.ctx.storage.get<CommentDelivery>(markerKey);
       if (delivery === true) continue;
       if (delivery && "agentTaskId" in delivery) {
-        await this.steerCommentToRun(comment, delivery.agentTaskId);
+        await this.steerCommentToRun(comment, delivery.agentTaskId, initiatedByUserId);
         continue;
       }
       if (
@@ -423,7 +423,7 @@ export class UserData extends DurableObject<Env> {
       const liveRuns = await listActiveTasksForTask(db, comment.taskId);
       const liveRun = liveRuns.length === 1 ? liveRuns[0] : null;
       if (liveRun && (!mentioned || mentioned.id === liveRun.agentId)) {
-        await this.steerCommentToRun(comment, liveRun.id);
+        await this.steerCommentToRun(comment, liveRun.id, initiatedByUserId);
         continue;
       }
       if (!mentioned) {
@@ -463,6 +463,7 @@ export class UserData extends DurableObject<Env> {
   private async steerCommentToRun(
     comment: { id: string; text: string },
     agentTaskId: string,
+    actorUserId: string,
   ): Promise<void> {
     const markerKey = `${MENTION_DISPATCHED_PREFIX}${comment.id}`;
     const target = await this.ctx.storage.transaction(async (storage) => {
@@ -478,6 +479,7 @@ export class UserData extends DurableObject<Env> {
     const result = await stub.steerUserComment({
       commentId: comment.id,
       text: comment.text,
+      actorUserId,
     });
     if (result.accepted) {
       await this.ctx.storage.put(markerKey, {

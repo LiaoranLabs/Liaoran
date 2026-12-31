@@ -20,6 +20,7 @@ import { onAppAuthorization } from "../util/app-authorization.ts";
 type AppClient = {
   queryClient: QueryClient;
   userId: string | null;
+  spaceId?: string | null;
 };
 
 type AppQuery = AppClient & {
@@ -28,11 +29,12 @@ type AppQuery = AppClient & {
   search?: string;
 };
 
-const appsKey = (userId?: string | null) => ["apps", userId] as const;
+const appsKey = (userId: string | null, spaceId?: string | null) =>
+  ["apps", userId, spaceId ?? userId] as const;
 const appPath = (slug: string) => `/ai/apps/${encodeURIComponent(slug)}`;
 
 function useAppPages<T, Page extends AppPage<T> = AppPage<T>>(
-  { api, queryClient, userId, enabled = true, search = "" }: AppQuery,
+  { api, queryClient, userId, spaceId, enabled = true, search = "" }: AppQuery,
   path: string | null,
   filters: Record<string, string> = {},
 ) {
@@ -44,6 +46,7 @@ function useAppPages<T, Page extends AppPage<T> = AppPage<T>>(
     return () => clearTimeout(timer);
   }, [term, keyword]);
 
+  const scope = appsKey(userId, spaceId);
   const query = useInfiniteQuery<
     Page,
     Error,
@@ -52,10 +55,12 @@ function useAppPages<T, Page extends AppPage<T> = AppPage<T>>(
     string | null
   >(
     {
-      queryKey: [...appsKey(userId), path, filters, keyword],
+      queryKey: [...scope, path, filters, keyword],
       enabled: enabled && !!userId && !!path && term === keyword,
       placeholderData: (data, previous) =>
-        previous?.queryKey[1] === userId && previous.queryKey[2] === path
+        previous &&
+        scope.every((value, index) => previous.queryKey[index] === value) &&
+        previous.queryKey[scope.length] === path
           ? data
           : undefined,
       initialPageParam: null,
@@ -122,12 +127,15 @@ export function useAppConnections({
   api,
   queryClient,
   userId,
+  spaceId,
 }: AppClient & { api: Pick<HttpClient, "post" | "delete"> }) {
   const [waiting, setWaiting] = useState(false);
   const refresh = useCallback(() => {
     setWaiting(false);
-    return queryClient.invalidateQueries({ queryKey: appsKey(userId) });
-  }, [queryClient, userId]);
+    return queryClient.invalidateQueries({
+      queryKey: appsKey(userId, spaceId),
+    });
+  }, [queryClient, userId, spaceId]);
 
   useEffect(() => onAppAuthorization(refresh), [refresh]);
   useEffect(() => {
@@ -153,7 +161,7 @@ export function useAppConnections({
         api.post<{ url: string }>(`${appPath(slug)}/connect`, {}),
       onSuccess: () =>
         queryClient.invalidateQueries({
-          queryKey: appsKey(userId),
+          queryKey: appsKey(userId, spaceId),
           refetchType: "none",
         }),
     },

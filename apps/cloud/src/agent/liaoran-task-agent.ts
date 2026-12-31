@@ -62,6 +62,7 @@ import { serverConfiguredModel } from "../lib/ai-providers";
 import { assertTenantAvailable } from "../lib/account-state";
 import { resolveAuth } from "../lib/auth";
 import { assertTenantRequestAllowed, getTenantContextById, TenantAccessError, tenantContextForUser } from "../lib/tenant-context";
+import { agentActorForTurn, needsDispatchMarker } from "./actor";
 import { CLOUD_TOOL_NAMES } from "../lib/ai-tools";
 import { assertCanStartAi, persistStepUsage } from "../lib/billing/ai-usage";
 import { createBilledWebSearch } from "../lib/billing/web-search-usage";
@@ -154,6 +155,7 @@ import type { UserWorkspace } from "./user-workspace";
 export interface TaskMeta {
   userId: string;
   initiatedByUserId?: string;
+  delegatedAutomation?: boolean;
   agentId: string;
   agentTaskId: string;
 
@@ -184,6 +186,7 @@ const SANDBOX_JOB_WAIT_PREFIX = "sandbox-job-wait:";
 interface SandboxJobWait {
   scheduleId: string;
   dispatchTurn: boolean;
+  actorUserId?: string;
   cancelRequested?: boolean;
 }
 
@@ -228,15 +231,11 @@ function extractAssistantText(message: UIMessage): string {
     .trim();
 }
 
-function latestUserMessageId(
-  messages: readonly UIMessage[],
-  fallback: string,
-): string {
+function latestUserMessage(messages: readonly UIMessage[]) {
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index];
-    if (message?.role === "user" && message.id) return message.id;
+    if (message?.role === "user" && message.id) return message;
   }
-  return fallback;
 }
 
 export class LiaoranTaskAgent extends Think<Env> {
@@ -753,22 +752,21 @@ export class LiaoranTaskAgent extends Think<Env> {
 
     const turnOrdinal = (running?.turnCount ?? 0) + 1;
     this.turnOrdinal = turnOrdinal;
-    const userMessageId = latestUserMessageId(
-      this.messages,
-      `${meta.startedAt}:${turnOrdinal}`,
-    );
+    const userMessage = latestUserMessage(this.messages);
+    const userMessageId = userMessage?.id ?? `${meta.startedAt}:${turnOrdinal}`;
     this.turnUserMessageId = userMessageId;
     const sandboxWaitKey = `${SANDBOX_JOB_WAIT_PREFIX}${userMessageId}`;
     await this.ctx.storage.delete(sandboxWaitKey);
 
     const dispatchTurn =
-      (meta.scheduledAutomation === true ||
-        meta.quietScheduledAutomation === true) &&
+      needsDispatchMarker(meta) &&
       (await this.ctx.storage.get<boolean>(
         `${DISPATCH_TURN_PREFIX}${userMessageId}`,
       )) === true;
     this.turnScheduledAutomation =
       dispatchTurn && meta.scheduledAutomation === true;
+    const actor = agentActorForTurn(meta, userMessage?.metadata, dispatchTurn);
+    const actorUserId = actor?.kind === "member" ? actor.userId : undefined;
     this.turnQuietScheduledAutomation = quietScheduledAutomationForMessage({
       quietRun: meta.quietScheduledAutomation === true,
       quietMessage: dispatchTurn,
@@ -798,7 +796,7 @@ export class LiaoranTaskAgent extends Think<Env> {
       workspace: userStub,
       nativeWorkspace,
       userId: meta.userId,
-      actorUserId: meta.initiatedByUserId,
+      actorUserId,
       userName: userRow?.name ?? null,
       agentId: meta.agentId,
       agentName: agent?.name ?? null,
@@ -818,6 +816,7 @@ export class LiaoranTaskAgent extends Think<Env> {
       ),
       dispatchTask: createTaskDispatcher(this.env, db, {
         userId: meta.userId,
+        actor,
         agentId: meta.agentId,
         responseLanguage: meta.responseLanguage,
       }),
@@ -880,7 +879,7 @@ export class LiaoranTaskAgent extends Think<Env> {
         return [];
       });
       mcpToolSet = buildMcpToolSet(mcpTools, (params) =>
-        mcpManager.callMcpTool(params),
+        mcpManager.callMcpTool(params, actor),
       );
     }
     const mcpToolNames = Object.keys(mcpToolSet);
@@ -973,7 +972,7 @@ export class LiaoranTaskAgent extends Think<Env> {
                 projectDir: sandboxDir,
                 commandJobs: {
                   agentTaskId: meta.agentTaskId,
-                  watch: (id) => this.watchSandboxJob(id, dispatchTurn),
+                  watch: (id) => this.watchSandboxJob(id, dispatchTurn, actorUserId),
                 },
               }),
             }
@@ -1014,6 +1013,7 @@ export class LiaoranTaskAgent extends Think<Env> {
             brief,
             title,
             userId: meta.userId,
+            actor,
             agentId: meta.agentId,
             parentAgentTaskId: meta.agentTaskId,
             taskId: meta.taskId,
@@ -1297,11 +1297,12 @@ export class LiaoranTaskAgent extends Think<Env> {
     return { aborted: true };
   }
 
-  private async watchSandboxJob(id: string, dispatchTurn: boolean) {
+  private async watchSandboxJob(id: string, dispatchTurn: boolean, actorUserId?: string) {
     const schedule = await this.scheduleEvery(5, "resumeSandboxJob", id);
     await this.ctx.storage.put(`${SANDBOX_JOB_WAIT_PREFIX}${id}`, {
       scheduleId: schedule.id,
       dispatchTurn,
+      actorUserId,
     } satisfies SandboxJobWait);
   }
 
@@ -1336,7 +1337,7 @@ export class LiaoranTaskAgent extends Think<Env> {
     await this.submitMessages([{
       id,
       role: "user",
-      metadata: { ...BRIEF_MESSAGE_METADATA, notice: true },
+      metadata: { ...BRIEF_MESSAGE_METADATA, notice: true, actorUserId: wait.actorUserId },
       parts: [{
         type: "text",
         text: job?.stoppedByUser === true
@@ -1424,10 +1425,7 @@ export class LiaoranTaskAgent extends Think<Env> {
 
     const messageId = crypto.randomUUID();
 
-    if (
-      meta.scheduledAutomation === true ||
-      meta.quietScheduledAutomation === true
-    ) {
+    if (needsDispatchMarker(meta)) {
       await this.ctx.storage.put(`${DISPATCH_TURN_PREFIX}${messageId}`, true);
     }
     await this.submitMessages(
@@ -1522,6 +1520,7 @@ export class LiaoranTaskAgent extends Think<Env> {
   async steerUserComment(input: {
     commentId: string;
     text: string;
+    actorUserId: string;
   }): Promise<{ accepted: boolean }> {
     const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
     if (!meta?.taskId) return { accepted: false };
@@ -1530,7 +1529,7 @@ export class LiaoranTaskAgent extends Think<Env> {
         {
           id: crypto.randomUUID(),
           role: "user",
-          metadata: BRIEF_MESSAGE_METADATA,
+          metadata: { ...BRIEF_MESSAGE_METADATA, actorUserId: input.actorUserId },
           parts: [
             {
               type: "text",

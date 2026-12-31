@@ -1,4 +1,5 @@
 import type { AppIntegration } from "@liaoran/shared/agent/composio";
+import { canManageSpace } from "@liaoran/shared/organizations";
 import {
   useAppActions,
   useAppConnections,
@@ -17,9 +18,8 @@ import {
   Unplug,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { Navigate } from "react-router";
 import { toast } from "sonner";
-import { personalApi } from "@/api/client";
+import { api } from "@/api/client";
 import { UpgradeDialog } from "@/components/billing/upgrade-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -31,26 +31,28 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useBillingUsage } from "@/hooks/use-billing-usage";
+import { useCurrentSpace } from "@/hooks/use-spaces";
 import { getApiQuotaError } from "@/lib/billing-errors";
 import { useI18n } from "@/lib/i18n";
 import { useProtectedSession } from "@/lib/session-context";
-import { pageSpaceId } from "@/lib/space-session";
+import {
+  getCurrentSpace,
+  isSpaceTransitioning,
+  pageSpaceId,
+} from "@/lib/space-session";
 import { cn } from "@/lib/utils";
-
-export default function AppsPage() {
-  return pageSpaceId ? (
-    <Navigate to="/settings/spaces" replace />
-  ) : (
-    <AppDirectory />
-  );
-}
 
 function useAppClient() {
   const { user } = useProtectedSession();
-  return { api: personalApi, queryClient: useQueryClient(), userId: user.id };
+  return {
+    api,
+    queryClient: useQueryClient(),
+    userId: user.id,
+    spaceId: pageSpaceId,
+  };
 }
 
-function AppDirectory() {
+export default function AppsPage() {
   const { t } = useI18n();
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
@@ -69,10 +71,15 @@ function AppDirectory() {
   return (
     <div className="@container mx-auto max-w-4xl space-y-5 p-4 sm:p-6">
       <header className="flex items-start justify-between gap-3">
-        <div>
+        <div className="min-w-0">
           <h1 className="text-2xl font-semibold">{t("settings.apps")}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {t("settings.appsDescription")}
+          <p className="mt-1 text-sm text-muted-foreground wrap-anywhere">
+            {account.teamName && `${account.teamName} · `}
+            {t(
+              client.spaceId
+                ? "apps.teamDescription"
+                : "settings.appsDescription",
+            )}
           </p>
         </div>
         <Button
@@ -166,7 +173,7 @@ function AppDirectory() {
       )}
 
       <UpgradeDialog
-        open={account.upgrade}
+        open={account.canManage && account.upgrade}
         onOpenChange={account.setUpgrade}
         description={t("billing.limit.featureNotInPlan")}
       />
@@ -176,15 +183,25 @@ function AppDirectory() {
 
 function useAppAccount(client: ReturnType<typeof useAppClient>) {
   const { t } = useI18n();
+  const { space, canManage } = useCurrentSpace();
   const { connect, disconnect, refresh, waiting, setWaiting } =
     useAppConnections(client);
-  const blocked =
-    useBillingUsage({ personal: true }).data?.features.mcpAccess === false;
+  const billing = useBillingUsage();
+  const blocked = billing.data?.features.mcpAccess === false;
   const [upgrade, setUpgrade] = useState(false);
-  const busy = connect.isPending || disconnect.isPending;
+  const busy = waiting || connect.isPending || disconnect.isPending;
+
+  function canStillManage() {
+    const current = getCurrentSpace();
+    return (
+      !isSpaceTransitioning() &&
+      current?.id === (client.spaceId ?? client.userId) &&
+      canManageSpace(current.role)
+    );
+  }
 
   async function authorize(slug: string) {
-    if (busy) return;
+    if (!canStillManage() || busy || billing.isLoading) return;
     if (blocked) {
       setUpgrade(true);
       return;
@@ -194,9 +211,15 @@ function useAppAccount(client: ReturnType<typeof useAppClient>) {
       toast.error(t("apps.popupBlocked"));
       return;
     }
-    popup.opener = null;
+    const closePopup = () => popup.close();
+    window.addEventListener("pagehide", closePopup);
     try {
+      popup.opener = null;
       const { url } = await connect.mutateAsync(slug);
+      if (!canStillManage()) {
+        popup.close();
+        return;
+      }
       if (popup.closed || new URL(url).protocol !== "https:") {
         popup.close();
         toast.error(t("apps.connectFailed"));
@@ -206,16 +229,21 @@ function useAppAccount(client: ReturnType<typeof useAppClient>) {
       setWaiting(true);
     } catch (error) {
       popup.close();
+      if (!canStillManage()) return;
       if (getApiQuotaError(error)?.code === "feature_not_in_plan")
         setUpgrade(true);
       else toast.error(t("apps.connectFailed"));
+    } finally {
+      window.removeEventListener("pagehide", closePopup);
     }
   }
 
   function remove({ name, slug, accountId }: AppIntegration) {
-    if (!accountId || busy) return;
-    if (!window.confirm(t("apps.disconnectConfirm").replace("{name}", name)))
-      return;
+    if (!canStillManage() || !accountId || busy) return;
+    const message = t(
+      client.spaceId ? "apps.teamDisconnectConfirm" : "apps.disconnectConfirm",
+    ).replace("{name}", name);
+    if (!window.confirm(message)) return;
     disconnect.mutate(
       { slug, accountId },
       { onError: () => toast.error(t("apps.disconnectFailed")) },
@@ -223,8 +251,11 @@ function useAppAccount(client: ReturnType<typeof useAppClient>) {
   }
 
   return {
+    canManage,
+    teamName: space?.kind === "organization" ? space.name : null,
     blocked,
     busy,
+    checkingPlan: billing.isLoading,
     upgrade,
     setUpgrade,
     waiting,
@@ -295,7 +326,7 @@ function AppRow({
               <span className="text-sm font-medium wrap-anywhere">
                 {app.name}
               </span>
-              {app.status !== "disconnected" && (
+              {(!account.canManage || app.status !== "disconnected") && (
                 <span
                   className={cn(
                     "inline-flex items-center gap-1 text-xs text-muted-foreground",
@@ -325,13 +356,13 @@ function AppRow({
             )}
           />
         </button>
-        {(needsAuth || app.accountId) && (
+        {account.canManage && (needsAuth || app.accountId) && (
           <div className="ml-13 flex items-center gap-1 @sm:ml-0">
             {needsAuth && (
               <Button
                 size="sm"
                 variant="outline"
-                disabled={account.busy}
+                disabled={account.busy || account.checkingPlan}
                 title={account.blocked ? t("apps.upgrade") : undefined}
                 aria-label={`${connectLabel} ${app.name}`}
                 onClick={() => void account.authorize(app.slug)}

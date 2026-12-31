@@ -19,6 +19,7 @@ import {
   originOf,
   trustedFrontendOrigins,
 } from "../lib/origin";
+import { assertTenantOwner } from "../lib/tenant-context";
 import {
   type RouteCtx,
   type RouteEnv,
@@ -41,14 +42,12 @@ function withApps(
   action: (
     workspace: DurableObjectStub<UserWorkspace>,
     query: z.infer<typeof querySchema>,
+    canManage: boolean,
   ) => Promise<Response>,
 ) {
-  return withAuthedTenantDb(c, async (user, db, context) => {
-    if (context.kind !== "personal" || db.userId !== user.id)
-      return c.json(
-        { error: "Apps are available in personal spaces only." },
-        403,
-      );
+  return withAuthedTenantDb(c, async (_, db, context) => {
+    if (c.req.method !== "GET" && c.req.method !== "HEAD")
+      assertTenantOwner(context);
     const query = querySchema.safeParse(c.req.query());
     if (
       !query.success ||
@@ -71,15 +70,15 @@ function withApps(
         await assertCanUseBillingFeature({
           env: c.env,
           postgres: c.env.HYPERDRIVE,
-          userId: user.id,
+          userId: db.userId,
           feature: "mcpAccess",
         });
       }
       const workspace = await getAgentByName<Env, UserWorkspace>(
         c.env.UserWorkspace,
-        user.id,
+        db.userId,
       );
-      return await action(workspace, query.data);
+      return await action(workspace, query.data, context.role === "owner");
     } catch (error) {
       if (error instanceof BillingLimitError) {
         const response = billingLimitErrorToHttpResponse(error);
@@ -126,9 +125,13 @@ appsRouter.get("/callback/native", (c) => {
 });
 
 appsRouter.get("/", (c) =>
-  withApps(c, async (workspace, query) =>
-    c.json(await workspace.appDirectory(query)),
-  ),
+  withApps(c, async (workspace, query, canManage) => {
+    const page = await workspace.appDirectory(query);
+    if (!canManage) {
+      for (const app of page.items) app.accountId = null;
+    }
+    return c.json(page);
+  }),
 );
 
 appsRouter.get("/:slug/actions", (c) =>

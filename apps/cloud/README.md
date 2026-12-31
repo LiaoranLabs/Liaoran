@@ -32,7 +32,9 @@ and does not use the development code.
 
 Set `COMPOSIO_API_KEY` in `apps/cloud/.dev.vars` for local use and as a Worker secret in production. Use separate Composio projects for different environments. The project key needs catalog read access, session management and tool execution, and permission to list and delete connected accounts. Keep it on the Worker.
 
-Open **Settings → Apps** in a personal space to browse apps and connect an account. Connections and agent calls use the existing `mcpAccess` plan feature. Users can still disconnect after a downgrade. Without the secret, the Apps page reports that connections are unavailable and custom MCP servers keep working.
+Open **Settings → Apps** in the selected personal or team space. Each space has its own Composio session and connected accounts. In a team, the owner manages connections. Owners and editors can ask agents to use them. Viewers can browse the catalog, available actions and connection status. Member-initiated calls check the member’s current role. Scheduled automations run as the space.
+
+Connections and agent calls use the selected space’s `mcpAccess` plan feature. Owners can still disconnect after a downgrade. Without the secret, the Apps page reports that connections are unavailable and custom MCP servers keep working.
 
 ### Hyperdrive / Postgres connection
 

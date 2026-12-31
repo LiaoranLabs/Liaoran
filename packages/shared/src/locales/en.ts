@@ -812,6 +812,8 @@ export const en: TranslationDictionary = {
   "apps.disconnect": "Disconnect",
   "apps.disconnectConfirm":
     "Disconnect {name}? Your agents will lose access to this account.",
+  "apps.teamDisconnectConfirm":
+    "Disconnect {name} for the whole team? Team agents and automations will lose access to this account.",
   "apps.refresh": "Refresh",
   "apps.loadMore": "Load more",
   "apps.retry": "Retry",
@@ -823,7 +825,8 @@ export const en: TranslationDictionary = {
   "apps.disconnectFailed": "Couldn’t disconnect the app. Try again.",
   "apps.notConfigured": "App connections haven’t been set up on this server.",
   "apps.upgrade": "Upgrade to connect apps",
-  "apps.personalOnly": "You can only connect apps in your personal space.",
+  "apps.teamDescription":
+    "The team owner manages connections through Composio. Owners and editors can ask agents to use these accounts.",
   "apps.popupBlocked":
     "The authorization window was blocked. Allow pop-ups for this site and try again.",
   "apps.awaitingAuth":

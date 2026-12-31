@@ -25,10 +25,11 @@ function untilPeriodEnd(
     : false;
 }
 
-export function useBillingUsage() {
+export function useBillingUsage(enabled = true) {
   const api = useSpaceApi();
   return useQuery({
     queryKey: billingUsageQueryKey,
+    enabled,
     queryFn: async (): Promise<BillingUsageResponse> => {
       const response = await api.get<BillingUsageResponse>("/billing/usage");
       return BillingUsageResponseSchema.parse(response);

@@ -43,7 +43,8 @@ import {
 } from "../lib/billing/workspace-quota";
 import { broadcastToUser } from "../lib/broadcast";
 import { errorMessage, log } from "../lib/log";
-import { assertAccountAvailable, assertTenantAvailable } from "../lib/account-state";
+import { assertTenantAvailable } from "../lib/account-state";
+import { assertAppToolAccess, type AgentActor } from "./actor";
 import { ComposioApps, composioApiKey, type AppFilters } from "../lib/composio";
 import { normalizeWorkspacePath } from "../lib/workspace-upload-path";
 import { assertAbsolutePath } from "./workspace-paths";
@@ -767,9 +768,9 @@ export class UserWorkspace extends Agent<Env> {
     return [...custom, ...apps];
   }
 
-  async callMcpTool(params: McpToolCallParams): Promise<McpToolCallResult> {
+  async callMcpTool(params: McpToolCallParams, actor?: AgentActor): Promise<McpToolCallResult> {
     if (params.serverId === "composio") {
-      await assertAccountAvailable(this.env.HYPERDRIVE, this.name);
+      await assertAppToolAccess(this.env.HYPERDRIVE, this.name, actor);
       try {
         return await this.apps.callTool(params);
       } catch {

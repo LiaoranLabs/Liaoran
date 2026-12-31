@@ -9,6 +9,7 @@ import {
   useApps,
 } from "@liaoran/shared/hooks/use-apps";
 import { ApiError } from "@liaoran/shared/http";
+import { canManageSpace } from "@liaoran/shared/organizations";
 import * as WebBrowser from "expo-web-browser";
 import {
   ArrowLeft,
@@ -42,7 +43,9 @@ import { useSpaceApi } from "../../lib/space-api";
 import { useBillingUsage } from "../../lib/use-billing";
 import { queryClient } from "../../query-client";
 import {
+  getSpaceSnapshot,
   isCurrentSpace,
+  organizationSpaceId,
   useSpaceSnapshot,
   type MobileSpaceSnapshot,
 } from "../../stores/space-store";
@@ -148,13 +151,14 @@ function AppActions({
   onClose: () => void;
 }) {
   const { t } = useI18n();
-  const { userId } = useSpaceSnapshot();
+  const scope = useSpaceSnapshot();
   const api = useSpaceApi();
   const [search, setSearch] = useState("");
   const actions = useAppActions({
     api,
     queryClient,
-    userId,
+    userId: scope.userId,
+    spaceId: organizationSpaceId(scope),
     slug: app.slug,
     search,
   });
@@ -216,7 +220,9 @@ function AppDirectory({ scope }: { scope: MobileSpaceSnapshot }) {
   const { t } = useI18n();
   const { back } = useSettingsNavigation();
   const api = useSpaceApi();
-  const client = { api, queryClient, userId: scope.userId };
+  const spaceId = organizationSpaceId(scope);
+  const client = { api, queryClient, userId: scope.userId, spaceId };
+  const canManage = canManageSpace(scope.space?.role);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
   const [connected, setConnected] = useState(false);
@@ -225,12 +231,18 @@ function AppDirectory({ scope }: { scope: MobileSpaceSnapshot }) {
   const apps = useApps({ ...client, search, category, connected });
   const { connect, disconnect, refresh, waiting, setWaiting } =
     useAppConnections(client);
-  const billing = useBillingUsage();
+  const billing = useBillingUsage(canManage);
   const blocked = billing.data?.features.mcpAccess === false;
-  const busy = connect.isPending || disconnect.isPending;
+  const busy = waiting || connect.isPending || disconnect.isPending;
+
+  function canStillManage() {
+    return (
+      isCurrentSpace(scope) && canManageSpace(getSpaceSnapshot().space?.role)
+    );
+  }
 
   async function authorize(slug: string) {
-    if (busy) return;
+    if (!canStillManage() || busy || billing.isLoading) return;
     if (blocked) {
       setUpgrade(true);
       return;
@@ -244,7 +256,7 @@ function AppDirectory({ scope }: { scope: MobileSpaceSnapshot }) {
     try {
       if (popup) popup.opener = null;
       const { url } = await connect.mutateAsync(slug);
-      if (!isCurrentSpace(scope)) {
+      if (!canStillManage()) {
         popup?.close();
         return;
       }
@@ -255,11 +267,11 @@ function AppDirectory({ scope }: { scope: MobileSpaceSnapshot }) {
         popup.location.replace(url);
       } else {
         await WebBrowser.openAuthSessionAsync(url, NATIVE_APP_CALLBACK);
-        if (isCurrentSpace(scope)) void refresh();
+        if (canStillManage()) void refresh();
       }
     } catch (error) {
       popup?.close();
-      if (!isCurrentSpace(scope)) return;
+      if (!canStillManage()) return;
       setWaiting(false);
       if (error instanceof ApiError && error.status === 402) setUpgrade(true);
       else showAlert(t("settings.apps"), t("apps.connectFailed"));
@@ -267,19 +279,23 @@ function AppDirectory({ scope }: { scope: MobileSpaceSnapshot }) {
   }
 
   function remove({ name, slug, accountId }: AppIntegration) {
-    if (!accountId || busy) return;
+    if (!accountId || !canStillManage() || busy) return;
     confirmDestructive({
       title: t("apps.disconnect"),
-      message: t("apps.disconnectConfirm").replace("{name}", name),
+      message: t(
+        spaceId ? "apps.teamDisconnectConfirm" : "apps.disconnectConfirm",
+      ).replace("{name}", name),
       confirmLabel: t("apps.disconnect"),
       cancelLabel: t("common.cancel"),
       onConfirm: () => {
-        if (!isCurrentSpace(scope)) return;
+        if (!canStillManage()) return;
         disconnect.mutate(
           { slug, accountId },
           {
-            onError: () =>
-              showAlert(t("settings.apps"), t("apps.disconnectFailed")),
+            onError: () => {
+              if (canStillManage())
+                showAlert(t("settings.apps"), t("apps.disconnectFailed"));
+            },
           },
         );
       },
@@ -333,7 +349,7 @@ function AppDirectory({ scope }: { scope: MobileSpaceSnapshot }) {
           >
             {t(`apps.status.${status}`)}
           </Text>
-          {item.accountId && (
+          {canManage && item.accountId && (
             <Pressable
               accessibilityRole="button"
               disabled={busy}
@@ -345,7 +361,7 @@ function AppDirectory({ scope }: { scope: MobileSpaceSnapshot }) {
               </Text>
             </Pressable>
           )}
-          {(status === "expired" || status === "disconnected") && (
+          {canManage && (status === "expired" || status === "disconnected") && (
             <Pressable
               accessibilityRole="button"
               disabled={busy || billing.isLoading}
@@ -411,7 +427,10 @@ function AppDirectory({ scope }: { scope: MobileSpaceSnapshot }) {
           ListHeaderComponent={
             <View className="gap-3 border-b border-border px-4 py-4">
               <Text className="text-sm leading-5 text-muted-foreground">
-                {t("settings.appsDescription")}
+                {spaceId && scope.space?.name && `${scope.space.name} · `}
+                {t(
+                  spaceId ? "apps.teamDescription" : "settings.appsDescription",
+                )}
               </Text>
               {waiting && (
                 <Text className="text-sm text-primary">
@@ -490,26 +509,15 @@ function AppDirectory({ scope }: { scope: MobileSpaceSnapshot }) {
 
 export default function AppsSettingsScreen() {
   const scope = useSpaceSnapshot();
-  const { t } = useI18n();
-  const { back } = useSettingsNavigation();
   return (
     <SafeAreaView className="flex-1 bg-background" edges={["top", "bottom"]}>
-      {!scope.userId || scope.switching ? (
+      {!scope.userId || !scope.space || scope.switching ? (
         <ActivityIndicator />
-      ) : scope.space?.kind === "personal" ? (
-        <AppDirectory key={scope.userId} scope={scope} />
       ) : (
-        <View className="items-center gap-4 p-6">
-          <Text className="text-muted-foreground">
-            {t("apps.personalOnly")}
-          </Text>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => back("/(tabs)/settings")}
-          >
-            <Text className="text-primary">{t("agentDetail.back")}</Text>
-          </Pressable>
-        </View>
+        <AppDirectory
+          key={`${scope.epoch}:${scope.space.role}`}
+          scope={scope}
+        />
       )}
     </SafeAreaView>
   );

@@ -23,6 +23,7 @@ import { broadcastToUser } from "../lib/broadcast";
 import { getTenantDb, type TenantDb } from "../db";
 import * as agentTaskService from "../services/agent-task";
 import { createTaskDispatcher } from "../services/agent-dispatch";
+import type { AgentActor } from "./actor";
 import {
   assertAgentTaskNotHandedOff,
   TaskOwnerHandoffError,
@@ -42,6 +43,7 @@ export interface SubTaskInput {
   title?: string;
 
   userId: string;
+  actor?: AgentActor;
   agentId: string;
   parentAgentTaskId: string;
   taskId: string | null;
@@ -168,6 +170,7 @@ export class LiaoranSubAgent extends Think<Env> {
       ),
       dispatchTask: createTaskDispatcher(this.env, db, {
         userId: meta.userId,
+        actor: meta.actor,
         agentId: meta.agentId,
         responseLanguage: meta.responseLanguage,
       }),

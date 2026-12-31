@@ -20,15 +20,14 @@ import { retireServiceWorkers } from "./service-worker-retirement";
 import "@liaoran/shared/styles/globals.css";
 import "./components/task-layout.css";
 
-finishWebAppAuthorization();
-
-const mobileWebRedirectURL =
-  getMobileWebAuthCallbackFallbackURL({
-    origin: window.location.origin,
-    pathname: window.location.pathname,
-    search: window.location.search,
-    viewportWidth: window.innerWidth,
-  }) ?? getMobileWebRedirectUrl(window.location.href, window.innerWidth);
+const mobileWebRedirectURL = finishWebAppAuthorization()
+  ? null
+  : (getMobileWebAuthCallbackFallbackURL({
+      origin: window.location.origin,
+      pathname: window.location.pathname,
+      search: window.location.search,
+      viewportWidth: window.innerWidth,
+    }) ?? getMobileWebRedirectUrl(window.location.href, window.innerWidth));
 
 if (mobileWebRedirectURL) {
   window.location.replace(mobileWebRedirectURL);

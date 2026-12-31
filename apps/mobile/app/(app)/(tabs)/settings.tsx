@@ -54,7 +54,6 @@ import { useI18n } from "../../../src/lib/i18n";
 import { openLegalDocument } from "../../../src/lib/legal";
 import { useSettingsMenu } from "../../../src/lib/settings-navigation";
 import { useSpaces } from "../../../src/lib/spaces";
-import { useSpaceSnapshot } from "../../../src/stores/space-store";
 import {
   exportOfflineSqlite,
   resyncOfflineData,
@@ -262,7 +261,6 @@ export default function Settings() {
   const qc = useQueryClient();
   const { t, locale } = useI18n();
   const { openSettings, settingsPath } = useSettingsMenu();
-  const { space } = useSpaceSnapshot();
   const [isResyncing, setIsResyncing] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const { data: me, error: meError } = useQuery({
@@ -421,14 +419,12 @@ export default function Settings() {
             onPress={() => openSettings("/manage-projects")}
             selected={settingsPath === "/manage-projects"}
           />
-          {space?.kind === "personal" && (
-            <NavRow
-              icon={LayoutGrid}
-              label={t("settings.apps")}
-              onPress={() => openSettings("/settings/apps")}
-              selected={settingsPath === "/settings/apps"}
-            />
-          )}
+          <NavRow
+            icon={LayoutGrid}
+            label={t("settings.apps")}
+            onPress={() => openSettings("/settings/apps")}
+            selected={settingsPath === "/settings/apps"}
+          />
           <NavRow
             icon={Sparkles}
             label={t("settings.skills")}

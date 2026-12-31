@@ -26,9 +26,9 @@ const gmail = {
 };
 const account = { id: "ca_1", user_id: "alice", status: "ACTIVE" };
 
-function fixture(t, respond) {
+function fixture(t, respond, spaceId = "alice") {
   const data = new Map();
-  const apps = new ComposioApps("alice", "test-key", {
+  const apps = new ComposioApps(spaceId, "test-key", {
     get: (key) => data.get(key),
     put: (key, value) => data.set(key, value),
     delete: (key) => data.delete(key),
@@ -51,7 +51,7 @@ function fixture(t, respond) {
     if (result instanceof Response) return result;
     if (result) return Response.json(result);
     if (call.path === "/tool_router/session" && call.method === "POST")
-      return Response.json(session);
+      return Response.json({ ...session, config: { user_id: spaceId } });
     if (call.path === "/toolkits/categories")
       return Response.json({ items: [{ id: "email", name: "Email" }] });
     throw new Error("Unexpected request " + req.url);
@@ -265,6 +265,37 @@ test("OAuth only opens hosted links and disconnect checks the user, app and acco
   assert.equal(calls.at(-1).params.revoke_on_delete, "true");
 });
 
+test("a team's Composio session only exposes and revokes its own accounts", async (t) => {
+  let current = account;
+  const { apps, calls } = fixture(
+    t,
+    ({ path, method }) => {
+      if (path === "/toolkits") return { items: [gmail] };
+      if (path.endsWith("/toolkits"))
+        return { items: [{ ...gmail, connected_account: current }] };
+      if (method === "DELETE") return { success: true };
+    },
+    "team-1",
+  );
+  for (const user_id of ["alice", "team-2"]) {
+    current = { ...account, user_id };
+    const [item] = (await apps.directory({})).items;
+    assert.equal(item.status, "disconnected");
+    assert.equal(item.accountId, null);
+    assert.equal(await apps.disconnect("gmail", account.id), false);
+  }
+  const config = calls.find(({ path }) => path === "/tool_router/session").body;
+  assert.equal(config.user_id, "team-1");
+  assert.equal(config.manage_connections.enable, false);
+  assert.equal(
+    calls.some(({ method }) => method === "DELETE"),
+    false,
+  );
+  current = { ...account, user_id: "team-1" };
+  assert.equal((await apps.directory({})).items[0].accountId, account.id);
+  assert.equal(await apps.disconnect("gmail", account.id), true);
+});
+
 test("session MCP discovers tools and invokes them once with a server-only credential", async (t) => {
   let executions = 0;
   const { apps, calls } = fixture(t, ({ path, method, body }) => {
@@ -373,7 +404,11 @@ test("app connections return to a trusted frontend or the fixed native callback"
     "../lib/billing/errors": {},
     "../lib/with-auth": {
       withAuthedTenantDb: (_, fn) =>
-        fn({ id: "alice" }, { userId: "alice" }, { kind: "personal" }),
+        fn(
+          { id: "alice" },
+          { userId: "alice" },
+          { kind: "personal", role: "owner" },
+        ),
     },
   });
   const api = "https://liaoran.com/api/ai/apps";
@@ -416,24 +451,35 @@ test("app connections return to a trusted frontend or the fixed native callback"
   assert.equal(result.headers.has("Set-Cookie"), false);
 });
 
-test("apps routes reject team requests, enforce the plan only for connecting and handle missing keys", async () => {
-  let kind = "organization";
-  let calls = 0;
+test("apps routes use the current space, require owners for changes and enforce its plan only for connecting", async () => {
+  let tenantId = "team-1";
+  let role = "owner";
+  let allowed = false;
+  const calls = [];
+  const plans = [];
   class BillingLimitError extends Error {}
   const { appsRouter } = load("src/routes/apps.ts", {
     agents: {
       getAgentByName: async (_, id) => {
-        assert.equal(id, "alice");
-        calls++;
+        calls.push(id);
         return {
-          appDirectory: async () => ({ configured: true }),
+          appDirectory: async () => ({
+            configured: true,
+            items: [{ status: "connected", accountId: "ca_" + id }],
+          }),
+          appActions: async () => ({ items: [] }),
+          connectApp: async () => ({
+            url: "https://connect.composio.dev/link/test",
+          }),
           disconnectApp: async () => true,
         };
       },
     },
     "../lib/billing/plan-features": {
-      assertCanUseBillingFeature: async () => {
-        throw new BillingLimitError();
+      assertCanUseBillingFeature: async ({ userId, feature }) => {
+        assert.equal(feature, "mcpAccess");
+        plans.push(userId);
+        if (!allowed) throw new BillingLimitError();
       },
     },
     "../lib/billing/errors": {
@@ -442,21 +488,127 @@ test("apps routes reject team requests, enforce the plan only for connecting and
     },
     "../lib/with-auth": {
       withAuthedTenantDb: (_, fn) =>
-        fn({ id: "alice" }, { userId: "alice" }, { kind }),
+        fn(
+          { id: "alice" },
+          { userId: tenantId },
+          {
+            kind: tenantId === "alice" ? "personal" : "organization",
+            role,
+          },
+        ),
     },
   });
   const router = new Hono().route("/ai/apps", appsRouter);
   const request = (path, method = "GET", key = "test") =>
     router.request("/ai/apps" + path, { method }, { COMPOSIO_API_KEY: key });
-  assert.equal((await request("")).status, 403);
-  kind = "personal";
+  const first = async () => (await (await request("")).json()).items[0];
   assert.equal((await (await request("", "GET", "")).json()).configured, false);
   assert.equal((await request("/gmail/connect", "POST")).status, 402);
   assert.equal((await request("/gmail%2Fbad/connect", "POST")).status, 400);
-  assert.equal(calls, 0);
-  assert.equal((await request("")).status, 200);
+  assert.deepEqual(calls, []);
+  assert.equal((await first()).accountId, "ca_team-1");
   assert.equal(
     (await request("/gmail/connections/ca_1", "DELETE")).status,
     200,
   );
+  allowed = true;
+  assert.equal((await request("/gmail/connect", "POST")).status, 200);
+  assert.deepEqual(calls, ["team-1", "team-1", "team-1"]);
+  for (role of ["editor", "viewer"]) {
+    assert.deepEqual(await first(), { status: "connected", accountId: null });
+    assert.equal((await request("/gmail/actions")).status, 200);
+    const before = calls.length;
+    assert.equal((await request("/gmail/connect", "POST")).status, 403);
+    assert.equal(
+      (await request("/gmail/connections/ca_1", "DELETE")).status,
+      403,
+    );
+    assert.equal(calls.length, before);
+  }
+  assert.deepEqual(plans, ["team-1", "team-1"]);
+  role = "owner";
+  tenantId = "team-2";
+  assert.equal((await first()).accountId, "ca_team-2");
+  tenantId = "alice";
+  assert.equal((await first()).accountId, "ca_alice");
+  assert.equal((await request("/gmail/connect", "POST")).status, 200);
+  assert.equal(plans.at(-1), "alice");
+});
+
+test("only scheduled dispatches and their delegated tasks can use the space automation identity", () => {
+  const { agentActorForTurn, needsDispatchMarker } = load("src/agent/actor.ts");
+  const alice = { kind: "member", userId: "alice" };
+  const reply = { actorUserId: "alice" };
+  const manual = { initiatedByUserId: "bob" };
+  assert.deepEqual(agentActorForTurn(manual, reply, false), alice);
+  assert.deepEqual(agentActorForTurn(manual, {}, false), {
+    kind: "member",
+    userId: "bob",
+  });
+  for (const meta of [
+    { scheduledAutomation: true },
+    { delegatedAutomation: true },
+  ]) {
+    assert.equal(needsDispatchMarker(meta), true);
+    assert.deepEqual(agentActorForTurn(meta, {}, true), { kind: "automation" });
+    assert.deepEqual(agentActorForTurn(meta, reply, true), alice);
+    assert.deepEqual(agentActorForTurn(meta, reply, false), alice);
+    assert.equal(
+      agentActorForTurn(meta, { automation: true }, false),
+      undefined,
+    );
+  }
+  assert.equal(
+    agentActorForTurn({ quietScheduledAutomation: true }, {}, true),
+    undefined,
+  );
+});
+
+test("app tool calls recheck membership and reject revoked, read-only and missing team identities", async () => {
+  let role = "owner";
+  let active = true;
+  const { assertAppToolAccess, agentActorForTurn } = load(
+    "src/agent/actor.ts",
+    {
+      "../db/postgres": {
+        PostgresStore: class {
+          sql = {
+            exec: async (sql, actor, tenant) => {
+              if (sql.includes("kind = 'person'") && !tenant)
+                return actor === "alice" ? [{ id: actor, name: "Alice" }] : [];
+              if (!tenant) {
+                assert.equal(actor, "team-1");
+                return active ? [{ id: actor }] : [];
+              }
+              assert.equal(actor, "alice");
+              assert.equal(tenant, "team-1");
+              return role ? [{ role, name: "Team" }] : [];
+            },
+          };
+        },
+      },
+    },
+  );
+  const alice = agentActorForTurn(
+    { scheduledAutomation: true },
+    { actorUserId: "alice" },
+    false,
+  );
+  const run = (actor) => assertAppToolAccess({}, "team-1", actor);
+  await run(alice);
+  role = "editor";
+  await run(alice);
+  role = "viewer";
+  await assert.rejects(run(alice), { status: 403 });
+  role = null;
+  await assert.rejects(run(alice), { status: 403 });
+  await assert.rejects(run(undefined), { status: 401 });
+  await assert.rejects(run({ kind: "member", userId: "team-1" }), {
+    status: 401,
+  });
+  await assertAppToolAccess({}, "alice", alice);
+  await assertAppToolAccess({}, "alice");
+  await run({ kind: "automation" });
+  active = false;
+  await assert.rejects(run({ kind: "automation" }), /unavailable/);
 });

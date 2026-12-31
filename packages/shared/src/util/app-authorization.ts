@@ -8,7 +8,7 @@ export function finishWebAppAuthorization() {
     pathname !== APP_CALLBACK_PATH ||
     new URLSearchParams(search).get(APP_CALLBACK_PARAM) !== "1"
   )
-    return;
+    return false;
   window.history.replaceState(null, "", pathname);
   if (typeof BroadcastChannel !== "undefined") {
     const channel = new BroadcastChannel(channelName);
@@ -16,6 +16,7 @@ export function finishWebAppAuthorization() {
     channel.close();
   }
   window.close();
+  return true;
 }
 
 export function onAppAuthorization(refresh: () => void) {

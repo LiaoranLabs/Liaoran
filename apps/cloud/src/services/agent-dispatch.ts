@@ -11,6 +11,7 @@ import { DEFAULT_AI_MODE, normalizeAiMode } from "../lib/ai-provider/types";
 import { readAiProviderDefault, requireDispatchBinding } from "../lib/ai-providers";
 import { assertCanStartAi } from "../lib/billing/ai-usage";
 import { log } from "../lib/log";
+import type { AgentActor } from "../agent/actor";
 import * as agentService from "./agent";
 import { failAgentTaskIfPending, setInitiatingUser } from "./agent-task";
 import { queueAgentTaskForTask } from "./task-workflow";
@@ -84,14 +85,20 @@ export type AgentRunDispatchResult =
 export function createTaskDispatcher(
   env: Env,
   db: TenantDb,
-  actor: { userId: string; agentId: string; responseLanguage?: string },
+  { actor, ...params }: { userId: string; actor?: AgentActor; agentId: string; responseLanguage?: string },
 ) {
   return (taskId: string, context?: string): Promise<AgentRunDispatchResult> => {
     const note = context?.trim();
     const brief = manualRunBrief(taskId) + (note
       ? `\n\nAssignment context:\n${clampChars(note, BRIEF_COMMENT_MAX_CHARS)}`
       : "");
-    return startAgentExecutionRun(env, db, { ...actor, taskId, brief });
+    return startAgentExecutionRun(env, db, {
+      ...params,
+      taskId,
+      brief,
+      initiatedByUserId: actor?.kind === "member" ? actor.userId : undefined,
+      delegatedAutomation: actor?.kind === "automation",
+    });
   };
 }
 
@@ -111,6 +118,7 @@ export async function startAgentExecutionRun(
   params: {
     userId: string;
     initiatedByUserId?: string;
+    delegatedAutomation?: boolean;
     agentId: string;
     taskId: string;
     brief: string;
@@ -169,6 +177,7 @@ export async function startAgentExecutionRun(
       dispatchId: params.triggerCommentId ?? undefined,
       userId: params.userId,
       initiatedByUserId: params.initiatedByUserId,
+      delegatedAutomation: params.delegatedAutomation,
       agentId: params.agentId,
       agentTaskId,
       taskId: params.taskId,
